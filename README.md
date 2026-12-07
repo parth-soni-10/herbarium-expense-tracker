@@ -109,7 +109,7 @@ macrobenchmark/   cold-start and frame-timing benchmarks
 - **`develop` is the working branch** (and holds the archived parallel draft in `attic/`).
   Feature work lands there first.
 - `main` is protected: pull requests are required, the `build` check must pass, force pushes
-  and branch deletion are disabled. Direct pushes are reserved for repository administration.
+  and branch deletion are disabled. Direct pushes, admins included, are blocked.
 - Add `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` as repository secrets
   to have CI sign the stable APK with your release key. Without them the release build is signed
   with the debug key and remains installable, but is not Play-uploadable.
