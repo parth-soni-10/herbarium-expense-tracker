@@ -1,0 +1,546 @@
+package com.herbarium.app.ui.screens.accounts
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.herbarium.app.di.AppContainer
+import com.herbarium.app.domain.AccountBalance
+import com.herbarium.app.domain.AccountKind
+import com.herbarium.app.ui.common.EmptyBlock
+import com.herbarium.app.ui.common.HerbTopBar
+import com.herbarium.app.ui.common.SectionTitle
+import com.herbarium.app.ui.components.ButtonSize
+import com.herbarium.app.ui.components.ButtonVariant
+import com.herbarium.app.ui.components.HerbButton
+import com.herbarium.app.ui.components.HerbCard
+import com.herbarium.app.ui.components.HerbDialog
+import com.herbarium.app.ui.components.HerbSheet
+import com.herbarium.app.ui.components.Input
+import com.herbarium.app.ui.components.Label
+import com.herbarium.app.ui.components.LocalToaster
+import com.herbarium.app.ui.components.Select
+import com.herbarium.app.ui.theme.herb
+import com.herbarium.app.ui.vm.AccountsViewModel
+import com.herbarium.app.ui.vm.accountsViewModelFactory
+import com.herbarium.app.util.Dates
+import com.herbarium.app.util.Money
+
+@Composable
+fun AccountsScreen(
+    container: AppContainer,
+    onBack: () -> Unit,
+) {
+    val vm: AccountsViewModel = viewModel(factory = accountsViewModelFactory(container))
+    val state by vm.state.collectAsStateWithLifecycle()
+    val toaster = LocalToaster.current
+    val colors = herb
+
+    LaunchedEffect(Unit) {
+        vm.events.collect { toaster.show(it, "🏦") }
+    }
+
+    var transferOpen by remember { mutableStateOf(false) }
+    var transferTo by remember { mutableStateOf(1L) }
+    var adjusting by remember { mutableStateOf<AccountBalance?>(null) }
+    var editingGift by remember { mutableStateOf<AccountBalance?>(null) }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(colors.background),
+    ) {
+        HerbTopBar(
+            title = "Money & gift cards",
+            subtitle = "AIB, cards, cash and every loaded gift card",
+            onBack = onBack,
+            actions = {
+                HerbButton(
+                    text = "Move",
+                    onClick = { transferOpen = true },
+                    size = ButtonSize.Sm,
+                    variant = ButtonVariant.Outline,
+                    leadingEmoji = "↔",
+                )
+            },
+        )
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(key = "total") {
+                HerbCard(contentPadding = 18.dp, color = colors.secondary) {
+                    Text(
+                        "Across every account",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.secondaryForeground.copy(alpha = 0.8f),
+                    )
+                    Text(
+                        Money.format(state.totalMinor, state.currency),
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = colors.foreground,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    Row(
+                        Modifier.padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Dot(colors.primary, 8.dp)
+                        Text(
+                            "${state.balances.size} accounts · ${state.giftCards.size} gift cards",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.mutedForeground,
+                        )
+                    }
+                }
+            }
+
+            item(key = "bank_title") {
+                SectionTitle("Accounts") { Text("Balance", style = MaterialTheme.typography.labelSmall, color = colors.mutedForeground) }
+            }
+            items(state.bankBalances, key = { "bank_${it.account.id}" }) { balance ->
+                AccountRow(
+                    balance = balance,
+                    currency = state.currency,
+                    onAdjust = { adjusting = balance },
+                )
+            }
+
+            item(key = "gift_title") {
+                SectionTitle("Gift cards") { Text("Loaded · spent", style = MaterialTheme.typography.labelSmall, color = colors.mutedForeground) }
+            }
+            if (state.giftCards.isEmpty()) {
+                item(key = "gift_empty") {
+                    EmptyBlock(
+                        emoji = "🎁",
+                        title = "No gift cards yet",
+                        body = "Gift cards appear here with their own balance and four-digit card label.",
+                    )
+                }
+            } else {
+                items(state.giftCards, key = { "gift_${it.account.id}" }) { balance ->
+                    GiftCardRow(
+                        balance = balance,
+                        currency = state.currency,
+                        onTopUp = {
+                            transferTo = balance.account.id
+                            transferOpen = true
+                        },
+                        onAdjust = { adjusting = balance },
+                        onCardDigits = { editingGift = balance },
+                    )
+                }
+            }
+
+            item(key = "moves_title") {
+                SectionTitle("Recent movements") {
+                    Text(
+                        "Transfers and corrections",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.mutedForeground,
+                    )
+                }
+            }
+            if (state.moves.isEmpty()) {
+                item(key = "moves_empty") {
+                    Text(
+                        "No transfers yet. Top up a gift card from AIB or move money between accounts.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.mutedForeground,
+                    )
+                }
+            } else {
+                items(state.moves, key = { "move_${it.id}" }) { move ->
+                    HerbCard(contentPadding = 12.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (move.kind.name == "ADJUST") colors.muted else colors.primary.copy(alpha = 0.14f),
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(if (move.kind.name == "ADJUST") "✎" else "↔", style = MaterialTheme.typography.labelLarge)
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    if (move.kind.name == "ADJUST") move.note.ifBlank { "Balance correction" }
+                                    else "${move.fromName} → ${move.toName}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.foreground,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    Dates.friendlyDay(move.epochDay),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.mutedForeground,
+                                )
+                            }
+                            Text(
+                                Money.format(move.amountMinor, state.currency),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = if (move.amountMinor >= 0) colors.success else colors.accent,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (transferOpen) {
+        TransferSheet(
+            container = container,
+            currency = state.currency,
+            initialTo = transferTo,
+            onDismiss = { transferOpen = false },
+            onConfirm = { from, to, amount, note ->
+                vm.transfer(from, to, amount, note)
+                transferOpen = false
+            },
+        )
+    }
+
+    adjusting?.let { balance ->
+        BalanceDialog(
+            balance = balance,
+            currency = state.currency,
+            onDismiss = { adjusting = null },
+            onConfirm = { target ->
+                vm.adjust(balance.account.id, target, "Balance adjusted")
+                adjusting = null
+            },
+        )
+    }
+
+    editingGift?.let { balance ->
+        GiftCardDigitsDialog(
+            balance = balance,
+            onDismiss = { editingGift = null },
+            onConfirm = { digits ->
+                vm.setGiftCard(balance.account.id, digits)
+                editingGift = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun AccountRow(
+    balance: AccountBalance,
+    currency: com.herbarium.app.util.Currency,
+    onAdjust: () -> Unit,
+) {
+    val colors = herb
+    HerbCard(contentPadding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(accountEmoji(balance), style = MaterialTheme.typography.bodyLarge)
+            }
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text(balance.account.name, style = MaterialTheme.typography.titleSmall, color = colors.foreground)
+                Text(
+                    accountKindLabel(balance.account.kind),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.mutedForeground,
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    Money.format(balance.balanceMinor, currency),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (balance.balanceMinor < 0) colors.accent else colors.foreground,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            HerbButton(
+                text = "Fix",
+                onClick = onAdjust,
+                size = ButtonSize.Sm,
+                variant = ButtonVariant.Ghost,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GiftCardRow(
+    balance: AccountBalance,
+    currency: com.herbarium.app.util.Currency,
+    onTopUp: () -> Unit,
+    onAdjust: () -> Unit,
+    onCardDigits: () -> Unit,
+) {
+    val colors = herb
+    HerbCard(contentPadding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.accent.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("🎁", style = MaterialTheme.typography.bodyLarge)
+            }
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(balance.account.name, style = MaterialTheme.typography.titleSmall, color = colors.foreground)
+                    if (balance.account.last4.length == 4) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "•••• ${balance.account.last4}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.mutedForeground,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(colors.muted)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+                Text(
+                    "${Money.formatShort(balance.loadedMinor, currency)} loaded · ${
+                        Money.formatShort(balance.spentMinor, currency)
+                    } spent",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.mutedForeground,
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    Money.format(balance.balanceMinor, currency),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (balance.balanceMinor < 0) colors.accent else colors.foreground,
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            HerbButton("Top up", onTopUp, size = ButtonSize.Sm, variant = ButtonVariant.Secondary)
+            HerbButton("Adjust", onAdjust, size = ButtonSize.Sm, variant = ButtonVariant.Ghost)
+            HerbButton(
+                if (balance.account.last4.length == 4) "Change card" else "Set card",
+                onCardDigits,
+                size = ButtonSize.Sm,
+                variant = ButtonVariant.Ghost,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TransferSheet(
+    container: AppContainer,
+    currency: com.herbarium.app.util.Currency,
+    initialTo: Long,
+    onDismiss: () -> Unit,
+    onConfirm: (Long, Long, Long, String) -> Unit,
+) {
+    val accounts = remember { mutableStateOf(emptyList<com.herbarium.app.domain.Account>()) }
+    LaunchedEffect(Unit) {
+        container.accountsRepository.accounts.collect { accounts.value = it }
+    }
+    val available = accounts.value
+    var fromId by remember { mutableStateOf(1L) }
+    var toId by remember { mutableStateOf(initialTo) }
+    var amount by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+
+    HerbSheet(visible = true, onDismiss = onDismiss) {
+        Text("Move money", style = MaterialTheme.typography.headlineSmall, color = herb.foreground)
+        Text(
+            "A transfer changes balances only. It never counts as spending.",
+            style = MaterialTheme.typography.bodySmall,
+            color = herb.mutedForeground,
+            modifier = Modifier.padding(top = 3.dp, bottom = 14.dp),
+        )
+        Label("From")
+        Select(
+            items = available,
+            selected = available.firstOrNull { it.id == fromId },
+            onSelect = { fromId = it.id },
+            labelOf = { it.name },
+            leadingEmojiOf = { accountEmoji(it) },
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        Spacer(Modifier.height(12.dp))
+        Label("To")
+        Select(
+            items = available,
+            selected = available.firstOrNull { it.id == toId },
+            onSelect = { toId = it.id },
+            labelOf = { it.name },
+            leadingEmojiOf = { accountEmoji(it) },
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        Spacer(Modifier.height(12.dp))
+        Label("Amount")
+        Input(
+            value = amount,
+            onValueChange = { amount = it },
+            placeholder = "0.00",
+            keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
+            leading = { Text(currency.symbol, color = herb.mutedForeground) },
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        Spacer(Modifier.height(12.dp))
+        Label("Note")
+        Input(
+            value = note,
+            onValueChange = { note = it },
+            placeholder = "Gift card top-up",
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        Spacer(Modifier.height(18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            HerbButton("Cancel", onDismiss, variant = ButtonVariant.Ghost)
+            HerbButton(
+                "Move it",
+                onClick = {
+                    val minor = Money.parseToMinor(amount)
+                    if (minor != null && minor > 0) onConfirm(fromId, toId, minor, note)
+                },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BalanceDialog(
+    balance: AccountBalance,
+    currency: com.herbarium.app.util.Currency,
+    onDismiss: () -> Unit,
+    onConfirm: (Long) -> Unit,
+) {
+    var value by remember { mutableStateOf(Money.centsToInput(balance.balanceMinor)) }
+    HerbDialog(
+        title = "Correct ${balance.account.name}",
+        onDismiss = onDismiss,
+        confirmText = "Set balance",
+        onConfirm = {
+            val minor = Money.parseToMinor(value)
+            if (minor != null) onConfirm(minor)
+        },
+    ) {
+        Text(
+            "The difference is written as one quiet correction, so the history stays intact.",
+            style = MaterialTheme.typography.bodySmall,
+            color = herb.mutedForeground,
+        )
+        Input(
+            value = value,
+            onValueChange = { value = it },
+            placeholder = "0.00",
+            keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
+            leading = { Text(currency.symbol, color = herb.mutedForeground) },
+        )
+    }
+}
+
+@Composable
+private fun GiftCardDigitsDialog(
+    balance: AccountBalance,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var digits by remember { mutableStateOf(balance.account.last4) }
+    HerbDialog(
+        title = "Gift card number",
+        onDismiss = onDismiss,
+        confirmText = "Save",
+        onConfirm = { onConfirm(digits) },
+    ) {
+        Text(
+            "The last four digits on the card. New spends will remember this card.",
+            style = MaterialTheme.typography.bodySmall,
+            color = herb.mutedForeground,
+        )
+        Input(
+            value = digits,
+            onValueChange = { digits = it.filter { c -> c.isDigit() }.take(4) },
+            placeholder = "1234",
+            keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+        )
+    }
+}
+
+private fun accountEmoji(balance: AccountBalance): String = when {
+    balance.account.isGiftCard -> "🎁"
+    balance.account.isCash -> "💶"
+    balance.account.kind == AccountKind.SAVINGS -> "🏮"
+    else -> "🏦"
+}
+
+private fun accountEmoji(account: com.herbarium.app.domain.Account): String = when {
+    account.isGiftCard -> "🎁"
+    account.isCash -> "💶"
+    account.kind == AccountKind.SAVINGS -> "🏮"
+    else -> "🏦"
+}
+
+private fun accountKindLabel(kind: AccountKind): String = when (kind) {
+    AccountKind.BANK -> "Bank account"
+    AccountKind.SAVINGS -> "Savings"
+    AccountKind.GIFT_CARD -> "Gift card"
+    AccountKind.CASH -> "Cash"
+}
+
+@Composable
+private fun Dot(color: androidx.compose.ui.graphics.Color, size: androidx.compose.ui.unit.Dp) {
+    Box(
+        Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(color),
+    )
+}

@@ -1,0 +1,135 @@
+package com.herbarium.app.data.prefs
+
+import android.content.Context
+import android.util.Base64
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.herbarium.app.util.Currency
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
+
+private val Context.herbariumDataStore by preferencesDataStore(name = "herbarium_settings")
+
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+@androidx.compose.runtime.Immutable
+data class UserSettings(
+    val currency: Currency = Currency.INR,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val pinHash: String? = null,
+    val pinSalt: String? = null,
+    val remindersEnabled: Boolean = false,
+    val reminderHour: Int = 20,
+    val reminderMinute: Int = 0,
+    val billReminders: Boolean = true,
+    val lastAccountId: Long = 1L,
+    val haptics: Boolean = true,
+    val seeded: Boolean = false,
+) {
+    val pinEnabled: Boolean get() = !pinHash.isNullOrBlank() && !pinSalt.isNullOrBlank()
+}
+
+class SettingsRepository(private val context: Context) {
+
+    private object Keys {
+        val currency = stringPreferencesKey("currency")
+        val theme = stringPreferencesKey("theme")
+        val pinHash = stringPreferencesKey("pin_hash")
+        val pinSalt = stringPreferencesKey("pin_salt")
+        val reminders = booleanPreferencesKey("reminders")
+        val reminderHour = intPreferencesKey("reminder_hour")
+        val reminderMinute = intPreferencesKey("reminder_minute")
+        val billReminders = booleanPreferencesKey("bill_reminders")
+        val lastAccountId = longPreferencesKey("last_account_id")
+        val haptics = booleanPreferencesKey("haptics")
+        val seeded = booleanPreferencesKey("seeded")
+    }
+
+    val settings: Flow<UserSettings> = context.herbariumDataStore.data
+        .catch { emit(emptyPreferences()) }
+        .map { prefs ->
+            UserSettings(
+                currency = Currency.fromCode(prefs[Keys.currency]),
+                themeMode = runCatching { ThemeMode.valueOf(prefs[Keys.theme] ?: "SYSTEM") }
+                    .getOrDefault(ThemeMode.SYSTEM),
+                pinHash = prefs[Keys.pinHash],
+                pinSalt = prefs[Keys.pinSalt],
+                remindersEnabled = prefs[Keys.reminders] ?: false,
+                reminderHour = prefs[Keys.reminderHour] ?: 20,
+                reminderMinute = prefs[Keys.reminderMinute] ?: 0,
+                billReminders = prefs[Keys.billReminders] ?: true,
+                lastAccountId = prefs[Keys.lastAccountId] ?: 1L,
+                haptics = prefs[Keys.haptics] ?: true,
+                seeded = prefs[Keys.seeded] ?: false,
+            )
+        }
+        .flowOn(Dispatchers.IO)
+
+    suspend fun setCurrency(currency: Currency) = edit { it[Keys.currency] = currency.code }
+
+    suspend fun setTheme(theme: ThemeMode) = edit { it[Keys.theme] = theme.name }
+
+    suspend fun setReminders(enabled: Boolean, hour: Int, minute: Int) = edit {
+        it[Keys.reminders] = enabled
+        it[Keys.reminderHour] = hour
+        it[Keys.reminderMinute] = minute
+    }
+
+    suspend fun setHaptics(enabled: Boolean) = edit { it[Keys.haptics] = enabled }
+
+    suspend fun setLastAccount(accountId: Long) = edit { it[Keys.lastAccountId] = accountId }
+
+    suspend fun setBillReminders(enabled: Boolean) = edit { it[Keys.billReminders] = enabled }
+
+    suspend fun markSeeded() = edit { it[Keys.seeded] = true }
+
+    suspend fun setSeeded(value: Boolean) = edit { it[Keys.seeded] = value }
+
+    suspend fun setPin(pin: String) {
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        val saltText = Base64.encodeToString(salt, Base64.NO_WRAP)
+        edit {
+            it[Keys.pinSalt] = saltText
+            it[Keys.pinHash] = hashPin(pin, salt)
+        }
+    }
+
+    suspend fun clearPin() = edit {
+        it.remove(Keys.pinHash)
+        it.remove(Keys.pinSalt)
+    }
+
+    fun verifyPin(pin: String, settings: UserSettings): Boolean {
+        val salt = settings.pinSalt ?: return false
+        val expected = settings.pinHash ?: return false
+        val actual = hashPin(pin, Base64.decode(salt, Base64.NO_WRAP))
+        return MessageDigest.isEqual(
+            expected.toByteArray(Charsets.UTF_8),
+            actual.toByteArray(Charsets.UTF_8),
+        )
+    }
+
+    private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
+        context.herbariumDataStore.edit(block)
+    }
+
+    private fun hashPin(pin: String, salt: ByteArray): String {
+        // PBKDF2-HMAC-SHA1 is available on every supported API level (10+).
+        val spec = PBEKeySpec(pin.toCharArray(), salt, 120_000, 256)
+        val bytes = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1")
+            .generateSecret(spec).encoded
+        return Base64.encodeToString(bytes, Base64.NO_WRAP)
+    }
+}

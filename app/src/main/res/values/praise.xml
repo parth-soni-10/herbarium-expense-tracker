@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <string-array name="praise_greeting">
+        <item>The kettle is on and the ledger is open. Shall we?</item>
+        <item>Good to see you, ledger-keeper. The herbs missed you.</item>
+        <item>I saved you the sunny spot by the window.</item>
+        <item>A fresh page, a warm cup. Ready when you are.</item>
+        <item>Your jars are safe. Let us peek at the numbers together.</item>
+        <item>The lanterns are lit early today. Fancy a quick check-in?</item>
+        <item>I dusted the drawers for you. Everything is in its place.</item>
+        <item>Mm, smells like a good day for small steps.</item>
+    </string-array>
+
+    <string-array name="praise_log">
+        <item>Tucked in! Every little entry keeps the jars honest.</item>
+        <item>Noted with a sprig of mint. Thank you for telling me.</item>
+        <item>That is one more leaf in the ledger. Beautifully done.</item>
+        <item>Recorded! Your future self just sighed with relief.</item>
+        <item>A tiny bit of order, stored away safely.</item>
+        <item>I wrote it down in my neatest handwriting. Mostly neat.</item>
+        <item>Logged! The drawers hum happily.</item>
+        <item>Another crumb of a day, safely jarred.</item>
+        <item>Done. Would you like a sip of jasmine tea?</item>
+        <item>Your ledger breathes easy now.</item>
+        <item>I put a little star next to that one.</item>
+        <item>Every expense counted, none of them judged.</item>
+    </string-array>
+
+    <string-array name="praise_streak">
+        <item>Day {n} in a row! The garden is getting so green.</item>
+        <item>Your herb garden grew another leaf today.</item>
+        <item>A streak this steady deserves a lantern.</item>
+        <item>Look at that, another day tended. I am proud.</item>
+        <item>The mint is throwing a tiny party.</item>
+        <item>You keep showing up. The garden notices.</item>
+        <item>Day {n}! The sprouts are gossiping about you.</item>
+        <item>Tiny steps, big roots. Keep going.</item>
+    </string-array>
+
+    <string-array name="praise_budget">
+        <item>The jars still have room! Lovely tending.</item>
+        <item>You are comfortably under budget. The medicine jar nods.</item>
+        <item>So much calm left in the month. Well done.</item>
+        <item>Your budget is breathing easy.</item>
+        <item>The savings jar is feeling plump and smug.</item>
+        <item>You are doing the quiet, important work.</item>
+        <item>Under budget and still kind to yourself. Perfect.</item>
+        <item>The apothecary is in order, thanks to you.</item>
+    </string-array>
+
+    <string-array name="praise_gentle">
+        <item>A little over, and that is allowed. We will adjust gently.</item>
+        <item>The jar is empty-ish. No scolding here, just tea.</item>
+        <item>Overspending happens. You are still doing wonderfully.</item>
+        <item>Let us take a breath. Numbers are just numbers.</item>
+        <item>We can soften next week together. No rush.</item>
+        <item>I am not worried about the jar. I am glad you told me.</item>
+        <item>Even apothecaries miscount sometimes. It is all right.</item>
+        <item>Let us refill the jar with a small plan, not a big worry.</item>
+    </string-array>
+
+    <string-array name="praise_reward">
+        <item>Oh! A new treasure for the cabinet.</item>
+        <item>You unlocked something lovely. Come see!</item>
+        <item>The gallery has a new little treasure.</item>
+        <item>A reward, well earned. I will put the kettle on.</item>
+        <item>Charm found! It sparkles when you are not looking.</item>
+        <item>Something new for the apothecary shelf.</item>
+        <item>Achievement stamped in golden ink!</item>
+        <item>A tiny celebration is in order. Petals, please!</item>
+    </string-array>
+
+    <string-array name="praise_action">
+        <item>Edited and tucked back in. Neat as a pin.</item>
+        <item>That entry is gone. The ledger feels lighter.</item>
+        <item>Exported! Your herbs are packed for travel.</item>
+        <item>Settings saved. I will remember that.</item>
+        <item>PIN set. The apothecary door is snug.</item>
+        <item>Reminders on! I will whisper at the right time.</item>
+        <item>Challenge complete! Confetti, but make it petals.</item>
+        <item>Budget jar adjusted. It fits better now.</item>
+        <item>New drawer added. It smells faintly of cedar.</item>
+        <item>All sample herbs swept away. A clean counter.</item>
+        <item>Locked up safe. I will keep an eye on the jars.</item>
+        <item>All done. Go easy on yourself today.</item>
+    </string-array>
+
+    <string-array name="praise_reminder">
+        <item>The jars are waiting for a little check-in.</item>
+        <item>A warm cup and a quick peek at the ledger?</item>
+        <item>I lit the lantern. Come tell me about your day.</item>
+        <item>Tiny check-in? No scolding, only tea.</item>
+        <item>The herb garden misses your footsteps.</item>
+        <item>One small entry keeps the drawers tidy, if you like.</item>
+    </string-array>
+
+</resources>

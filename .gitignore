@@ -1,0 +1,21 @@
+# Root Gradle / Android
+.gradle/
+build/
+**/build/
+local.properties
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+*.iml
+.idea/
+
+# Signing material - supply your own
+keystore.properties
+keystore/*.jks
+*.keystore
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log

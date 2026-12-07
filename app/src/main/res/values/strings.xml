@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Herbarium</string>
+    <string name="app_tagline">a little apothecary for your pennies</string>
+    <string name="notification_channel">Herbarium reminders</string>
+    <string name="notification_channel_desc">A gentle daily nudge from Lian, your apothecary.</string>
+    <string name="notification_title">A note from Lian</string>
+    <string name="bill_channel">Bill reminders</string>
+    <string name="bill_channel_desc">A quiet heads-up before recurring payments are due.</string>
+    <string name="bill_notification_title">Bills in the ledger</string>
+</resources>

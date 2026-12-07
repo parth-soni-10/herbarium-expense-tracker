@@ -1,0 +1,582 @@
+package com.herbarium.app.ui.screens.settings
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.herbarium.app.BuildConfig
+import com.herbarium.app.data.prefs.ThemeMode
+import com.herbarium.app.di.AppContainer
+import com.herbarium.app.ui.common.HerbTopBar
+import com.herbarium.app.ui.components.Badge
+import com.herbarium.app.ui.components.BadgeVariant
+import com.herbarium.app.ui.components.ButtonSize
+import com.herbarium.app.ui.components.ButtonVariant
+import com.herbarium.app.ui.components.Chevron
+import com.herbarium.app.ui.components.ChevronDirection
+import com.herbarium.app.ui.components.HerbButton
+import com.herbarium.app.ui.components.HerbCard
+import com.herbarium.app.ui.components.HerbDialog
+import com.herbarium.app.ui.components.HerbSwitch
+import com.herbarium.app.ui.components.Input
+import com.herbarium.app.ui.components.Label
+import com.herbarium.app.ui.components.LocalToaster
+import com.herbarium.app.ui.components.Separator
+import com.herbarium.app.ui.components.Select
+import com.herbarium.app.ui.theme.herb
+import com.herbarium.app.ui.vm.SettingsEvent
+import com.herbarium.app.ui.vm.SettingsViewModel
+import com.herbarium.app.ui.vm.settingsViewModelFactory
+import com.herbarium.app.util.Currency
+import com.herbarium.app.util.Dates
+
+private enum class PinMode { NONE, SET, CHANGE, REMOVE }
+
+@Composable
+fun SettingsScreen(
+    container: AppContainer,
+    onAccounts: () -> Unit,
+    onRecurring: () -> Unit,
+) {
+    val vm: SettingsViewModel = viewModel(factory = settingsViewModelFactory(container))
+    val state by vm.state.collectAsStateWithLifecycle()
+    val settings = state.settings
+    val toaster = LocalToaster.current
+    val context = LocalContext.current
+    val colors = herb
+
+    var pinMode by remember { mutableStateOf(PinMode.NONE) }
+    var confirmReset by remember { mutableStateOf(false) }
+    var pendingEnableReminder by remember { mutableStateOf(false) }
+    var pendingEnableBills by remember { mutableStateOf(false) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (pendingEnableReminder) {
+            pendingEnableReminder = false
+            if (granted) {
+                vm.setReminders(true, settings.reminderHour, settings.reminderMinute)
+            } else {
+                toaster.show("No notifications then. The lanterns will wait.", "🌙")
+            }
+        }
+        if (pendingEnableBills) {
+            pendingEnableBills = false
+            if (granted) {
+                vm.setBillReminders(true)
+            } else {
+                toaster.show("Bill reminders need notification permission.", "🌙")
+            }
+        }
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv"),
+    ) { uri ->
+        if (uri != null) vm.export(context.contentResolver, uri)
+    }
+
+    LaunchedEffect(Unit) {
+        vm.events.collect { event ->
+            when (event) {
+                is SettingsEvent.Message -> toaster.show(event.text, event.emoji)
+                is SettingsEvent.Exported -> toaster.show(
+                    "Packed ${event.count} entries into the scroll. Ready to travel.",
+                    "📜",
+                )
+                is SettingsEvent.PinResult -> {
+                    toaster.show(event.message, if (event.success) "🔒" else "🍵")
+                    if (event.success) pinMode = PinMode.NONE
+                }
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .statusBarsPadding(),
+    ) {
+        HerbTopBar(
+            title = "Settings",
+            subtitle = "The apothecary's little control room",
+        )
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 122.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item(key = "appearance") {
+                SettingsSection(title = "Appearance") {
+                    SettingsRow(title = "Theme", subtitle = "Day parchment or night lantern") {
+                        Select(
+                            items = ThemeMode.entries,
+                            selected = settings.themeMode,
+                            onSelect = vm::setTheme,
+                            labelOf = {
+                                when (it) {
+                                    ThemeMode.SYSTEM -> "Follow system"
+                                    ThemeMode.LIGHT -> "Parchment day"
+                                    ThemeMode.DARK -> "Night lantern"
+                                }
+                            },
+                            modifier = Modifier.width(156.dp),
+                        )
+                    }
+                    Separator(Modifier.padding(vertical = 8.dp))
+                    SettingsRow(
+                        title = "Soft haptics",
+                        subtitle = "A tiny pat when an entry is tucked in",
+                    ) {
+                        HerbSwitch(
+                            checked = settings.haptics,
+                            onCheckedChange = vm::setHaptics,
+                        )
+                    }
+                }
+            }
+
+            item(key = "money") {
+                SettingsSection(title = "Money") {
+                    SettingsRow(title = "Currency", subtitle = "Used across the ledger") {
+                        Select(
+                            items = Currency.entries,
+                            selected = settings.currency,
+                            onSelect = vm::setCurrency,
+                            labelOf = { "${it.code} · ${it.symbol}" },
+                            modifier = Modifier.width(140.dp),
+                        )
+                    }
+                    Separator(Modifier.padding(vertical = 8.dp))
+                    SettingsActionRow(
+                        title = "Accounts & gift cards",
+                        subtitle = "AIB, Revolut, cash and gift-card balances",
+                    ) { onAccounts() }
+                    Separator(Modifier.padding(vertical = 8.dp))
+                    SettingsActionRow(
+                        title = "Recurring payments",
+                        subtitle = "Rent, subscriptions and paydays",
+                    ) { onRecurring() }
+                    Separator(Modifier.padding(vertical = 8.dp))
+                    SettingsRow(
+                        title = "Bill reminders",
+                        subtitle = "A quiet heads-up three days before a bill",
+                    ) {
+                        HerbSwitch(
+                            checked = settings.billReminders,
+                            onCheckedChange = { enabled ->
+                                if (!enabled) {
+                                    vm.setBillReminders(false)
+                                } else if (
+                                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.POST_NOTIFICATIONS,
+                                    ) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    pendingEnableBills = true
+                                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    vm.setBillReminders(true)
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+
+            item(key = "security") {
+                SettingsSection(title = "Security") {
+                    SettingsRow(
+                        title = "PIN lock",
+                        subtitle = if (settings.pinEnabled) "The door is snug." else "A 4-8 digit door for the apothecary.",
+                    ) {
+                        HerbSwitch(
+                            checked = settings.pinEnabled,
+                            onCheckedChange = { enabled ->
+                                pinMode = if (enabled) PinMode.SET else PinMode.REMOVE
+                            },
+                        )
+                    }
+                    if (settings.pinEnabled) {
+                        Separator(Modifier.padding(vertical = 8.dp))
+                        SettingsActionRow("Change PIN") { pinMode = PinMode.CHANGE }
+                        SettingsActionRow("Lock now") { vm.lockNow() }
+                    }
+                }
+            }
+
+            item(key = "reminders") {
+                SettingsSection(title = "Reminders") {
+                    SettingsRow(
+                        title = "Daily nudge",
+                        subtitle = "A gentle note from Lian, at your hour",
+                    ) {
+                        HerbSwitch(
+                            checked = settings.remindersEnabled,
+                            onCheckedChange = { enabled ->
+                                if (!enabled) {
+                                    vm.setReminders(false, settings.reminderHour, settings.reminderMinute)
+                                } else if (
+                                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.POST_NOTIFICATIONS,
+                                    ) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    pendingEnableReminder = true
+                                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    vm.setReminders(true, settings.reminderHour, settings.reminderMinute)
+                                }
+                            },
+                        )
+                    }
+                    if (settings.remindersEnabled) {
+                        Separator(Modifier.padding(vertical = 8.dp))
+                        SettingsRow(
+                            title = "Time",
+                            subtitle = "After the lanterns are lit",
+                        ) {
+                            val hours = (6..22).toList()
+                            Select(
+                                items = hours,
+                                selected = settings.reminderHour,
+                                onSelect = { hour -> vm.setReminders(true, hour, 0) },
+                                labelOf = ::hourLabel,
+                                modifier = Modifier.width(124.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            item(key = "data") {
+                SettingsSection(title = "Data") {
+                    SettingsActionRow(
+                        title = "Export CSV",
+                        subtitle = "A scroll of every entry, ready for a spreadsheet",
+                    ) {
+                        exportLauncher.launch("herbarium-${Dates.format(Dates.todayEpochDay(), "yyyy-MM-dd")}.csv")
+                    }
+                    if (!settings.seeded) {
+                        Separator(Modifier.padding(vertical = 8.dp))
+                        SettingsActionRow(
+                            title = "Pour in sample herbs",
+                            subtitle = "A demo month of entries, for looking around",
+                        ) { vm.seedSamples() }
+                    }
+                    Separator(Modifier.padding(vertical = 8.dp))
+                    SettingsActionRow(
+                        title = "Reset everything",
+                        subtitle = "${state.expenseCount} entries · budgets · points",
+                        destructive = true,
+                    ) { confirmReset = true }
+                }
+            }
+
+            item(key = "about") {
+                SettingsSection(title = "About") {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Herbarium",
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.foreground,
+                            )
+                            Badge(
+                                text = "v${BuildConfig.VERSION_NAME}",
+                                variant = BadgeVariant.Outline,
+                            )
+                        }
+                        Text(
+                            text = "A little apothecary for your pennies. Fully offline: no accounts, no analytics, no ads.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.mutedForeground,
+                        )
+                        Text(
+                            text = "Lian and every treasure are original vector art, drawn live with Compose Canvas.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.mutedForeground,
+                        )
+                        Text(
+                            text = "Made with herbs, tea and Kotlin.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.primary,
+                        )
+                    }
+                }
+            }
+
+            item(key = "version") {
+                Text(
+                    text = "no network permission · data stays on this device",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.mutedForeground,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            }
+        }
+    }
+
+    when (pinMode) {
+        PinMode.SET -> SetPinDialog(
+            onDismiss = { pinMode = PinMode.NONE },
+            onConfirm = { pin -> vm.setPin(pin) },
+        )
+        PinMode.CHANGE -> ChangePinDialog(
+            onDismiss = { pinMode = PinMode.NONE },
+            onConfirm = { current, next -> vm.changePin(current, next) },
+        )
+        PinMode.REMOVE -> RemovePinDialog(
+            onDismiss = { pinMode = PinMode.NONE },
+            onConfirm = { current -> vm.removePin(current) },
+        )
+        PinMode.NONE -> Unit
+    }
+
+    if (confirmReset) {
+        HerbDialog(
+            title = "Start a clean ledger?",
+            onDismiss = { confirmReset = false },
+            confirmText = "Reset",
+            confirmVariant = ButtonVariant.Destructive,
+            onConfirm = {
+                confirmReset = false
+                vm.resetEverything()
+            },
+        ) {
+            Text(
+                text = "All entries, budgets, points and treasures will return to their first-day state. Currency, PIN and reminders stay.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.mutedForeground,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column {
+        Text(
+            text = title,
+            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+            style = MaterialTheme.typography.labelMedium,
+            color = herb.mutedForeground,
+        )
+        HerbCard(contentPadding = 16.dp, content = content)
+    }
+}
+
+@Composable
+private fun SettingsRow(
+    title: String,
+    subtitle: String? = null,
+    trailing: @Composable () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = herb.foreground,
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = herb.mutedForeground,
+                )
+            }
+        }
+        trailing()
+    }
+}
+
+@Composable
+private fun SettingsActionRow(
+    title: String,
+    subtitle: String? = null,
+    destructive: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = if (destructive) herb.destructive else herb.foreground,
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = herb.mutedForeground,
+                )
+            }
+        }
+        Chevron(
+            direction = ChevronDirection.Right,
+            color = herb.mutedForeground,
+            size = 14.dp,
+        )
+    }
+}
+
+@Composable
+private fun SetPinDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var pin by remember { mutableStateOf("") }
+    var repeat by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf(false) }
+    val valid = pin.length >= 4 && pin == repeat
+    HerbDialog(
+        title = "Set a PIN",
+        onDismiss = onDismiss,
+        confirmText = "Set PIN",
+        onConfirm = {
+            if (valid) onConfirm(pin) else error = true
+        },
+    ) {
+        Label("PIN (4-8 digits)")
+        Input(
+            value = pin,
+            onValueChange = { value -> pin = value.filter { it.isDigit() }.take(8); error = false },
+            placeholder = "····",
+            keyboardType = KeyboardType.NumberPassword,
+            visualTransformation = PasswordVisualTransformation(),
+        )
+        Label("One more time")
+        Input(
+            value = repeat,
+            onValueChange = { value -> repeat = value.filter { it.isDigit() }.take(8); error = false },
+            placeholder = "····",
+            keyboardType = KeyboardType.NumberPassword,
+            visualTransformation = PasswordVisualTransformation(),
+        )
+        if (error) {
+            Text(
+                text = if (pin.length < 4) "At least four digits, please." else "The digits do not match yet.",
+                style = MaterialTheme.typography.labelSmall,
+                color = herb.destructive,
+            )
+        }
+        Text(
+            text = "Stored as a salted hash on this device only.",
+            style = MaterialTheme.typography.labelSmall,
+            color = herb.mutedForeground,
+        )
+    }
+}
+
+@Composable
+private fun ChangePinDialog(onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) {
+    var current by remember { mutableStateOf("") }
+    var next by remember { mutableStateOf("") }
+    HerbDialog(
+        title = "Change PIN",
+        onDismiss = onDismiss,
+        confirmText = "Update",
+        onConfirm = { if (current.length >= 4 && next.length >= 4) onConfirm(current, next) },
+    ) {
+        Label("Current PIN")
+        Input(
+            value = current,
+            onValueChange = { current = it.filter { c -> c.isDigit() }.take(8) },
+            keyboardType = KeyboardType.NumberPassword,
+            visualTransformation = PasswordVisualTransformation(),
+        )
+        Label("New PIN")
+        Input(
+            value = next,
+            onValueChange = { next = it.filter { c -> c.isDigit() }.take(8) },
+            keyboardType = KeyboardType.NumberPassword,
+            visualTransformation = PasswordVisualTransformation(),
+        )
+    }
+}
+
+@Composable
+private fun RemovePinDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var current by remember { mutableStateOf("") }
+    HerbDialog(
+        title = "Open the door?",
+        onDismiss = onDismiss,
+        confirmText = "Remove PIN",
+        confirmVariant = ButtonVariant.Destructive,
+        onConfirm = { if (current.length >= 4) onConfirm(current) },
+    ) {
+        Text(
+            text = "Enter the current PIN to remove the lock.",
+            style = MaterialTheme.typography.bodySmall,
+            color = herb.mutedForeground,
+        )
+        Input(
+            value = current,
+            onValueChange = { current = it.filter { c -> c.isDigit() }.take(8) },
+            keyboardType = KeyboardType.NumberPassword,
+            visualTransformation = PasswordVisualTransformation(),
+        )
+    }
+}
+
+private fun hourLabel(hour: Int): String {
+    val suffix = if (hour < 12) "AM" else "PM"
+    val display = when {
+        hour % 12 == 0 -> 12
+        else -> hour % 12
+    }
+    return "$display:00 $suffix"
+}
