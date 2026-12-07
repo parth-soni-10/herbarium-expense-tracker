@@ -78,9 +78,6 @@ jobs:
           name: herbarium-aab
           path: app/build/outputs/bundle/release/*.aab
 
-      - name: Compile benchmark modules
-        run: ./gradlew :baselineprofile:assemble :macrobenchmark:assemble --stacktrace
-
   stable-release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: build
