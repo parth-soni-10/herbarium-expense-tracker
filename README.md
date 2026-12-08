@@ -175,6 +175,19 @@ artifacts. It uses these optional repository secrets for release signing:
 
 `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
 
+### Tests
+
+```bash
+# JVM parser and budget-window tests
+./gradlew :app:testDebugUnitTest
+
+# Device smoke test: home shelf renders, Scribble opens
+./gradlew :app:connectedDebugAndroidTest
+```
+
+The device test needs one emulator or phone (`adb devices`). It launches the real activity, so
+run it against a clean install when a PIN is set.
+
 ## Performance
 
 ### What the app does

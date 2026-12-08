@@ -94,7 +94,8 @@ fun InboxScreen(container: AppContainer, onBack: () -> Unit) {
                             Text(notice.title, style = MaterialTheme.typography.titleSmall, color = colors.foreground)
                             Text(notice.body, style = MaterialTheme.typography.bodySmall, color = colors.mutedForeground)
                             Text(
-                                Dates.format(Dates.epochDayOf(notice.createdAt), "d MMM · h:mm a"),
+                                Dates.format(Dates.epochDayOf(notice.createdAt), "d MMM") +
+                                    " · " + Dates.formatTime(notice.createdAt),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.mutedForeground,
                                 modifier = Modifier.padding(top = 4.dp),
