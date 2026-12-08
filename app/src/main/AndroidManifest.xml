@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <!-- WorkManager merges these in; Herbarium is fully offline, so drop the network and
          foreground-service permissions it does not need for a plain periodic reminder. -->
@@ -44,6 +46,21 @@
         </activity>
 
         <!-- WorkManager starts on demand (reminders only), trimming cold start. -->
+        <receiver
+            android:name=".work.ReminderReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".work.ReminderBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.startup.InitializationProvider"
             android:authorities="${applicationId}.androidx-startup"

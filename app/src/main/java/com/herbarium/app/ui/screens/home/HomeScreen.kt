@@ -32,6 +32,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -122,7 +124,14 @@ fun HomeScreen(
                         .clip(CircleShape)
                         .background(colors.card)
                         .border(1.dp, colors.border, CircleShape)
-                        .clickable(onClick = onInbox),
+                        .clickable(onClick = onInbox)
+                        .semantics {
+                            contentDescription = if (state.unreadNotifications > 0) {
+                                "Lantern notes, ${state.unreadNotifications} unread"
+                            } else {
+                                "Lantern notes"
+                            }
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text("🔔", style = MaterialTheme.typography.bodyLarge)
@@ -434,6 +443,9 @@ private fun ChartsCard(state: HomeUiState, onSeeHistory: () -> Unit) {
                     DonutSlice(paletteColor(it.category.paletteIndex), it.share)
                 },
                 modifier = Modifier.size(138.dp),
+                contentDescription = "Spending this month, " +
+                    Money.format(state.month.spentMinor, state.settings.currency) +
+                    " across ${state.spends.size} drawers",
                 center = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
@@ -506,7 +518,10 @@ private fun ChartsCard(state: HomeUiState, onSeeHistory: () -> Unit) {
             )
         }
         Spacer(Modifier.height(6.dp))
-        WeeklyBars(bars = state.weekBars)
+        WeeklyBars(
+            bars = state.weekBars,
+            contentDescription = "Spending this week, ${Money.format(weekTotal, state.settings.currency)}",
+        )
         Spacer(Modifier.height(4.dp))
         Text(
             text = "Tap to browse the full ledger",

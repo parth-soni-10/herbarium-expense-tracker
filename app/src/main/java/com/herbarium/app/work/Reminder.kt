@@ -1,8 +1,10 @@
 package com.herbarium.app.work
 
+import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -14,42 +16,82 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.herbarium.app.EXTRA_OPEN
+import com.herbarium.app.HerbariumApp
 import com.herbarium.app.MainActivity
 import com.herbarium.app.R
 import com.herbarium.app.data.prefs.SettingsRepository
+import com.herbarium.app.data.prefs.UserSettings
+import com.herbarium.app.di.AppContainer
 import com.herbarium.app.util.MascotVoice
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
 class ReminderScheduler(private val context: Context) {
 
+    /**
+     * Exact daily reminder. AlarmManager is the primary clock because WorkManager is
+     * deliberately inexact and can drift under Doze. The old periodic work is cancelled
+     * so an upgraded install cannot post the same nudge twice.
+     */
     fun schedule(hour: Int, minute: Int) {
         ensureChannel()
+        runCatching { WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME) }
+        scheduleNextAlarm(hour, minute)
+    }
+
+    fun scheduleNextAlarm(hour: Int, minute: Int) {
+        val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
         val now = Calendar.getInstance()
         val target = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, hour)
             set(Calendar.MINUTE, minute)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
-            if (before(now)) add(Calendar.DAY_OF_YEAR, 1)
+            if (!after(now)) add(Calendar.DAY_OF_YEAR, 1)
         }
-        val delay = (target.timeInMillis - now.timeInMillis).coerceAtLeast(60_000L)
-        val request = PeriodicWorkRequestBuilder<ReminderWorker>(24, TimeUnit.HOURS)
-            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
-            .setConstraints(Constraints.NONE)
-            .addTag(TAG)
-            .build()
-        WorkManager.getInstance(context)
-            .enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
+        val pending = alarmPendingIntent()
+        val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+        runCatching {
+            if (exact) {
+                alarmManager.setExactAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    target.timeInMillis,
+                    pending,
+                )
+            } else {
+                // Without the exact-alarm grant Android still allows a battery-friendly
+                // alarm; it can land a little after the chosen minute.
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    target.timeInMillis,
+                    pending,
+                )
+            }
+        }
     }
 
     fun cancel() {
-        WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+        runCatching { WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME) }
+        runCatching {
+            context.getSystemService(AlarmManager::class.java)?.cancel(alarmPendingIntent())
+        }
     }
 
     /** Immediate test notification, useful from Settings and for verifying permission. */
     fun notifyNow(name: String, line: String) {
+        post(name, line, TEST_NOTIFICATION_ID)
+    }
+
+    /** Posts the real daily reminder. Called by the alarm receiver. */
+    fun postDaily(name: String, line: String) {
+        post(name, line, NOTIFICATION_ID)
+    }
+
+    private fun post(name: String, line: String, notificationId: Int) {
         ensureChannel()
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         val intent = Intent(context, MainActivity::class.java).apply {
@@ -69,9 +111,17 @@ class ReminderScheduler(private val context: Context) {
             .setStyle(NotificationCompat.BigTextStyle().bigText(line))
             .setContentIntent(pending)
             .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .build()
-        runCatching { manager.notify(TEST_NOTIFICATION_ID, notification) }
+        runCatching { manager.notify(notificationId, notification) }
     }
+
+    private fun alarmPendingIntent(): PendingIntent = PendingIntent.getBroadcast(
+        context,
+        ALARM_REQUEST,
+        Intent(context, ReminderReceiver::class.java),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
 
     /** Daily 09:00 check for recurring bills that are due or overdue. */
     fun scheduleBillCheck(hour: Int = 9, minute: Int = 0) {
@@ -139,56 +189,88 @@ class ReminderScheduler(private val context: Context) {
         const val NOTIFICATION_ID = 1101
         const val BILL_NOTIFICATION_ID = 1102
         const val TEST_NOTIFICATION_ID = 1103
+        const val ALARM_REQUEST = 4
     }
 }
 
+/**
+ * Alarm entry point. The receiver survives the app being closed; it posts the
+ * normal system notification, writes the in-app inbox copy and schedules tomorrow.
+ */
+class ReminderReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val container = (context.applicationContext as? HerbariumApp)?.container
+                val settings = runCatching {
+                    container?.settingsRepository?.settings?.first()
+                }.getOrNull() ?: return@launch
+                if (!settings.remindersEnabled) return@launch
+                DailyReminder.deliver(context, settings, container)
+                container?.reminders?.scheduleNextAlarm(settings.reminderHour, settings.reminderMinute)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}
+
+/** Re-arms the daily alarm and the bill check after reboot or a clock change. */
+class ReminderBootReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val container = (context.applicationContext as? HerbariumApp)?.container ?: return@launch
+                val settings = runCatching { container.settingsRepository.settings.first() }.getOrNull()
+                    ?: return@launch
+                if (settings.remindersEnabled) {
+                    container.reminders.schedule(settings.reminderHour, settings.reminderMinute)
+                }
+                if (settings.billReminders) {
+                    container.reminders.scheduleBillCheck()
+                }
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}
+
+internal object DailyReminder {
+
+    suspend fun deliver(context: Context, settings: UserSettings, container: AppContainer?) {
+        val daySeed = (System.currentTimeMillis() / 86_400_000L).toInt()
+        val line = container?.voice?.reminder(daySeed)
+            ?: MascotVoice(context.resources).reminder(daySeed)
+        val scheduler = container?.reminders ?: ReminderScheduler(context)
+        scheduler.postDaily(settings.mascotName, line)
+        runCatching {
+            container?.notificationRepository?.add("${settings.mascotName} says", line, "reminder")
+        }
+    }
+}
+
+/**
+ * Legacy worker retained so a periodic job enqueued by an older build can still
+ * finish cleanly after the upgrade. New installs use the alarm receiver instead.
+ */
 class ReminderWorker(
     appContext: Context,
     params: WorkerParameters,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        val settings = SettingsRepository(applicationContext).settings.first()
+        val container = (applicationContext as? HerbariumApp)?.container
+        val settings = container?.settingsRepository?.settings?.first()
+            ?: SettingsRepository(applicationContext).settings.first()
         if (!settings.remindersEnabled) return Result.success()
-
-        val manager = applicationContext.getSystemService(NotificationManager::class.java)
-            ?: return Result.success()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(
-                NotificationChannel(
-                    ReminderScheduler.CHANNEL_ID,
-                    applicationContext.getString(R.string.notification_channel),
-                    NotificationManager.IMPORTANCE_DEFAULT,
-                ),
-            )
-        }
-
-        val daySeed = (System.currentTimeMillis() / 86_400_000L).toInt()
-        val line = MascotVoice(applicationContext.resources).reminder(daySeed)
-        val intent = Intent(applicationContext, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(EXTRA_OPEN, "inbox")
-        }
-        val pending = PendingIntent.getActivity(
-            applicationContext,
-            0,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val notification = NotificationCompat.Builder(applicationContext, ReminderScheduler.CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("${settings.mascotName} says")
-            .setContentText(line)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(line))
-            .setContentIntent(pending)
-            .setAutoCancel(true)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .build()
-        runCatching { manager.notify(ReminderScheduler.NOTIFICATION_ID, notification) }
-        val container = (applicationContext as? com.herbarium.app.HerbariumApp)?.container
-        runCatching {
-            container?.notificationRepository?.add("${settings.mascotName} says", line, "reminder")
-        }
+        DailyReminder.deliver(applicationContext, settings, container)
+        (container?.reminders ?: ReminderScheduler(applicationContext))
+            .scheduleNextAlarm(settings.reminderHour, settings.reminderMinute)
         return Result.success()
     }
 }
@@ -204,7 +286,7 @@ class BillReminderWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        val container = (applicationContext as? com.herbarium.app.HerbariumApp)?.container
+        val container = (applicationContext as? HerbariumApp)?.container
             ?: return Result.success()
         val settings = container.settingsRepository.settings.first()
         if (!settings.billReminders) return Result.success()

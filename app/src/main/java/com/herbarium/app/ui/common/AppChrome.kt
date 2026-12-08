@@ -151,6 +151,7 @@ fun HerbTopBar(
                 onClick = onBack,
                 size = 38.dp,
                 background = herb.card,
+                contentDescription = "Back",
             ) {
                 Chevron(
                     direction = ChevronDirection.Left,

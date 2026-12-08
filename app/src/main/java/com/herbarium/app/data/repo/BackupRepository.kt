@@ -220,16 +220,20 @@ class BackupRepository(private val db: HerbariumDatabase) {
                     UnlockEntity(o.getString("key"), o.optString("kind"), o.optLong("at"))
                 }.getOrNull()
             }
-            db.rewardDao().insertUnlocksIgnore(unlocks)
-            added += unlocks.size
+            val existingUnlockKeys = db.rewardDao().allUnlocks().mapTo(HashSet()) { it.key }
+            val newUnlocks = unlocks.filter { existingUnlockKeys.add(it.key) }
+            db.rewardDao().insertUnlocksIgnore(newUnlocks)
+            added += newUnlocks.size; skipped += unlocks.size - newUnlocks.size
 
             val claims = array(root, "claims").mapNotNull { o ->
                 runCatching {
                     ClaimEntity(o.getString("id"), o.optInt("points"), o.optLong("at"))
                 }.getOrNull()
             }
-            db.rewardDao().insertClaimsIgnore(claims)
-            added += claims.size
+            val existingClaimIds = db.rewardDao().allClaims().mapTo(HashSet()) { it.id }
+            val newClaims = claims.filter { existingClaimIds.add(it.id) }
+            db.rewardDao().insertClaimsIgnore(newClaims)
+            added += newClaims.size; skipped += claims.size - newClaims.size
 
             val challengeIds = db.challengeDao().all().mapTo(HashSet()) { it.id }
             val challenges = array(root, "challenges").mapNotNull { o ->

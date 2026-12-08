@@ -15,12 +15,25 @@ val DefaultAccounts: List<AccountEntity> = listOf(
     AccountEntity(7, "Cash on hand", "CASH", 0, "", 6, "💶", 6),
 )
 
-fun accountSeedSql(): String = buildString {
-    append("INSERT OR IGNORE INTO accounts (id, name, kind, openingBalanceMinor, last4, sortOrder, emoji, paletteIndex, isArchived) VALUES ")
+/**
+ * Builds the account seed for either a fresh v3 database or the v1→v2 migration.
+ * The v2 accounts table has no emoji/palette/archive columns yet, so the migration
+ * must use the base column list; v2→v3 adds the decorations afterwards.
+ */
+fun accountSeedSql(includeCustomization: Boolean = true): String = buildString {
+    val columns = if (includeCustomization) {
+        "id, name, kind, openingBalanceMinor, last4, sortOrder, emoji, paletteIndex, isArchived"
+    } else {
+        "id, name, kind, openingBalanceMinor, last4, sortOrder"
+    }
+    append("INSERT OR IGNORE INTO accounts ($columns) VALUES ")
     DefaultAccounts.forEachIndexed { index, account ->
         if (index > 0) append(",")
         append("(${account.id}, '${account.name.replace("'", "''")}', '${account.kind}', ")
-        append("${account.openingBalanceMinor}, '${account.last4}', ${account.sortOrder}, ")
-        append("'${account.emoji}', ${account.paletteIndex}, 0)")
+        append("${account.openingBalanceMinor}, '${account.last4}', ${account.sortOrder}")
+        if (includeCustomization) {
+            append(", '${account.emoji}', ${account.paletteIndex}, 0")
+        }
+        append(")")
     }
 }

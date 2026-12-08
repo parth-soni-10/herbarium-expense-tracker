@@ -54,7 +54,7 @@ abstract class HerbariumDatabase : RoomDatabase() {
  * payments. Existing expenses belong to AIB, matching cents. where every old
  * row predates payment methods and is treated as the current account.
  */
-private val MIGRATION_1_2 = object : Migration(1, 2) {
+internal val MIGRATION_1_2 = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE expenses ADD COLUMN accountId INTEGER NOT NULL DEFAULT 1")
         db.execSQL("ALTER TABLE expenses ADD COLUMN giftCardLast4 TEXT NOT NULL DEFAULT ''")
@@ -104,7 +104,7 @@ private val MIGRATION_1_2 = object : Migration(1, 2) {
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS index_recurring_payments_nextEpochDay ON recurring_payments (nextEpochDay)")
         db.execSQL("CREATE INDEX IF NOT EXISTS index_expenses_accountId ON expenses (accountId)")
-        db.execSQL(accountSeedSql())
+        db.execSQL(accountSeedSql(includeCustomization = false))
     }
 }
 
@@ -112,7 +112,7 @@ private val MIGRATION_1_2 = object : Migration(1, 2) {
  * v3: custom/archived accounts, split payments, income entries, persistent undo
  * journal, in-app notifications and user-created challenges.
  */
-private val MIGRATION_2_3 = object : Migration(2, 3) {
+internal val MIGRATION_2_3 = object : Migration(2, 3) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE accounts ADD COLUMN emoji TEXT NOT NULL DEFAULT '🏦'")
         db.execSQL("ALTER TABLE accounts ADD COLUMN paletteIndex INTEGER NOT NULL DEFAULT 0")
@@ -126,6 +126,19 @@ private val MIGRATION_2_3 = object : Migration(2, 3) {
                 WHEN 'GIFT_CARD' THEN '🎁'
                 WHEN 'CASH' THEN '💶'
                 ELSE '🏦' END
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            UPDATE accounts SET paletteIndex = CASE id
+                WHEN 1 THEN 1
+                WHEN 3 THEN 3
+                WHEN 4 THEN 2
+                WHEN 5 THEN 5
+                WHEN 6 THEN 4
+                WHEN 7 THEN 6
+                ELSE 0 END
+            WHERE id BETWEEN 1 AND 7 AND paletteIndex = 0
             """.trimIndent(),
         )
         db.execSQL(
