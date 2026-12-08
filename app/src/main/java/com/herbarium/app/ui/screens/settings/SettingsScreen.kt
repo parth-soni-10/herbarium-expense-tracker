@@ -1,7 +1,10 @@
 package com.herbarium.app.ui.screens.settings
 
 import android.Manifest
+import android.app.AlarmManager
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -368,6 +371,35 @@ fun SettingsScreen(
                                 modifier = Modifier.width(124.dp),
                             )
                         }
+                        val exactAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                            context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true
+                        if (!exactAllowed) {
+                            Separator(Modifier.padding(vertical = 8.dp))
+                            SettingsActionRow(
+                                title = "Allow exact timing",
+                                subtitle = "Android may delay the nudge without this permission",
+                            ) {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(
+                                            android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                            Uri.parse("package:${context.packageName}"),
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Separator(Modifier.padding(vertical = 8.dp))
+                    SettingsActionRow(
+                        title = "Re-arm schedule",
+                        subtitle = "Refresh the alarm after changing system permissions",
+                    ) {
+                        vm.setReminders(
+                            settings.remindersEnabled,
+                            settings.reminderHour,
+                            settings.reminderMinute,
+                        )
                     }
                     Separator(Modifier.padding(vertical = 8.dp))
                     SettingsActionRow(

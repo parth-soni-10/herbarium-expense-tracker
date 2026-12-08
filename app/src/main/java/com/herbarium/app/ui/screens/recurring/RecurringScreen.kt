@@ -361,8 +361,19 @@ private fun RecurringRowCard(
             Spacer(Modifier.weight(1f))
             HerbButton("Paid", onPay, size = ButtonSize.Sm)
             HerbButton("Skip", onSkip, size = ButtonSize.Sm, variant = ButtonVariant.Ghost)
-            RoundIconButton("✎", onClick = onEdit, size = 32.dp)
-            RoundIconButton("×", onClick = onDelete, size = 32.dp, contentColor = colors.destructive)
+            RoundIconButton(
+                "✎",
+                onClick = onEdit,
+                size = 32.dp,
+                contentDescription = "Edit ${row.item.title}",
+            )
+            RoundIconButton(
+                "×",
+                onClick = onDelete,
+                size = 32.dp,
+                contentColor = colors.destructive,
+                contentDescription = "Delete ${row.item.title}",
+            )
         }
     }
 }

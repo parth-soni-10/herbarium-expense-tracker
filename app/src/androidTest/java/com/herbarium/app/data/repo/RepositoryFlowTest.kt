@@ -1,0 +1,135 @@
+package com.herbarium.app.data.repo
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.herbarium.app.data.db.AccountEntity
+import com.herbarium.app.data.db.CategoryEntity
+import com.herbarium.app.data.db.HerbariumDatabase
+import com.herbarium.app.domain.ExpenseSplit
+import com.herbarium.app.domain.Frequency
+import com.herbarium.app.domain.Recurring
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class RepositoryFlowTest {
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun splitExpenseDeleteUndoAndInboxRoundTrip() = runBlocking {
+        val db = open()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            seed(db)
+            val undo = UndoRepository(db)
+            val expenses = ExpenseRepository(db, RewardRepository(db, scope), undo)
+            val inbox = NotificationRepository(db)
+
+            val saved = expenses.save(
+                id = 0,
+                amountMinor = 1_000,
+                categoryId = 1,
+                note = "shared lunch",
+                epochDay = 20_000,
+                accountId = 1,
+                splits = listOf(
+                    ExpenseSplit(expenseId = 0, accountId = 1, amountMinor = 600),
+                    ExpenseSplit(expenseId = 0, accountId = 2, amountMinor = 400),
+                ),
+            )
+            assertTrue(saved.isNew)
+            assertEquals(2, expenses.splitsFor(saved.id).size)
+            assertEquals(1_000L, expenses.splitsFor(saved.id).sumOf { it.amountMinor })
+
+            expenses.delete(saved.id)
+            assertNull(expenses.byId(saved.id))
+            assertNotNull(undo.undo())
+            assertNotNull(expenses.byId(saved.id))
+            assertEquals(2, expenses.splitsFor(saved.id).size)
+
+            inbox.add("A note", "Body")
+            assertEquals(1, inbox.unread.first())
+            inbox.markAllRead()
+            assertEquals(0, inbox.unread.first())
+        } finally {
+            scope.cancel()
+            db.close()
+        }
+    }
+
+    @Test
+    fun payingRecurringWritesEntryAndUndoRestoresNextDate() = runBlocking {
+        val db = open()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            seed(db)
+            val undo = UndoRepository(db)
+            val expenses = ExpenseRepository(db, RewardRepository(db, scope), undo)
+            val recurring = RecurringRepository(db, expenses, undo)
+
+            val next = 20_000L
+            val id = recurring.save(
+                Recurring(
+                    id = 0,
+                    title = "Rent",
+                    amountMinor = 85_000,
+                    categoryId = 1,
+                    accountId = 1,
+                    frequency = Frequency.MONTHLY,
+                    dayOfMonth = 1,
+                    nextEpochDay = next,
+                    note = "",
+                    isActive = true,
+                    createdAt = 1_000,
+                ),
+            )
+            val paid = recurring.pay(id)
+            assertNotNull(paid)
+            assertNotNull(expenses.byId(paid!!.entryId))
+            assertEquals(85_000L, expenses.byId(paid.entryId)?.amountMinor)
+
+            assertNotNull(undo.undo())
+            assertNull(expenses.byId(paid.entryId))
+            assertEquals(next, recurring.all().single().nextEpochDay)
+        } finally {
+            scope.cancel()
+            db.close()
+        }
+    }
+
+    private fun open(): HerbariumDatabase =
+        Room.inMemoryDatabaseBuilder(context, HerbariumDatabase::class.java).build()
+
+    private suspend fun seed(db: HerbariumDatabase) {
+        db.categoryDao().insert(
+            CategoryEntity(
+                id = 1,
+                name = "Food",
+                emoji = "🍲",
+                paletteIndex = 0,
+                budgetMinor = 900_000,
+                sortOrder = 0,
+                isCustom = false,
+            ),
+        )
+        db.accountDao().insertAllIgnore(
+            listOf(
+                AccountEntity(1, "AIB", "BANK", 0, "", 0, "🏦", 1),
+                AccountEntity(2, "Revolut", "BANK", 0, "", 1, "💳", 0),
+            ),
+        )
+    }
+}

@@ -3,12 +3,15 @@
 A small, offline, reward-filled expense tracker for Android, themed as a cosy imperial-palace
 herb apothecary. Native Kotlin + Jetpack Compose, Room, DataStore, no network permission.
 
-- **Universal APK: 1.64 MB** — target was under 8 MB.
-- **AAB: 3.87 MB.**
+- **Universal APK: ~1.8 MB** — target was under 8 MB.
+- **AAB: ~4.3 MB.**
 - **Cold start: 692–730 ms** on the test emulator after profile compilation; the first launch
   after install is ~1.3 s while the runtime verifies the APK.
 - **Idle animation: 0% janky frames** at 60 Hz.
-- 1.64 MB is the R8-full-mode, resource-shrunk release build. The debug build is larger.
+- ~1.8 MB is the R8-full-mode, resource-shrunk release build. The debug build is larger.
+
+See [CHANGELOG.md](CHANGELOG.md) for release notes and [PRIVACY.md](PRIVACY.md) for the
+offline data policy.
 
 ## What is in the app
 
@@ -74,13 +77,13 @@ herb apothecary. Native Kotlin + Jetpack Compose, Room, DataStore, no network pe
 - Currency selector (10 currencies) applied to ledgers and account balances; light mode and
   "night lantern" dark mode.
 - Optional PIN lock (PBKDF2-hashed, never leaves the device).
-- Optional daily reminder in Lian's voice via WorkManager, initialised on demand only.
+- Optional daily reminder in Lian's voice. AlarmManager fires it at the chosen minute (exact when Android grants the permission, battery-friendly otherwise) and re-arms after reboot or a clock change.
 - Optional sample month in Settings for looking around; reset everything from the same place.
 
 **Privacy**
 - No analytics, ads, Firebase, network permission or accounts. Everything is Room + DataStore
   on the device. Backups follow Android's standard cloud-backup rules for the database and
-  DataStore only.
+  DataStore only. See [PRIVACY.md](PRIVACY.md).
 
 ## Tech stack
 
@@ -186,7 +189,9 @@ artifacts. It uses these optional repository secrets for release signing:
 ```
 
 The device test needs one emulator or phone (`adb devices`). It launches the real activity, so
-run it against a clean install when a PIN is set.
+run it against a clean install when a PIN is set. The androidTest suite also covers
+`v1→v3`/`v2→v3` migrations, the JSON backup round-trip and split/undo/recurring repository
+flows.
 
 ## Performance
 

@@ -23,6 +23,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.herbarium.app.domain.DayBar
@@ -42,6 +44,7 @@ fun DonutChart(
     strokeWidth: Dp = 22.dp,
     trackColor: Color = herb.muted,
     center: @Composable () -> Unit = {},
+    contentDescription: String? = null,
 ) {
     val reveal = remember { Animatable(0f) }
     val emptyDot = herb.muted
@@ -49,7 +52,13 @@ fun DonutChart(
         reveal.snapTo(0f)
         reveal.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = 140f))
     }
-    Box(modifier, contentAlignment = Alignment.Center) {
+    val desc = contentDescription
+    Box(
+        modifier.then(
+            if (desc != null) Modifier.semantics { this.contentDescription = desc } else Modifier,
+        ),
+        contentAlignment = Alignment.Center,
+    ) {
         Canvas(Modifier.fillMaxSize()) {
             val stroke = strokeWidth.toPx()
             val inset = stroke / 2f
@@ -113,6 +122,7 @@ fun WeeklyBars(
     barColor: Color = herb.primary,
     todayColor: Color = herb.accent,
     labels: Boolean = true,
+    contentDescription: String? = null,
 ) {
     val reveal = remember { Animatable(0f) }
     LaunchedEffect(bars) {
@@ -121,7 +131,12 @@ fun WeeklyBars(
     }
     val muted = herb.mutedForeground
     val track = herb.border.copy(alpha = 0.5f)
-    androidx.compose.foundation.layout.Column(modifier.fillMaxWidth()) {
+    val desc = contentDescription
+    androidx.compose.foundation.layout.Column(
+        modifier
+            .fillMaxWidth()
+            .then(if (desc != null) Modifier.semantics { this.contentDescription = desc } else Modifier),
+    ) {
         Canvas(
             Modifier
                 .fillMaxWidth()

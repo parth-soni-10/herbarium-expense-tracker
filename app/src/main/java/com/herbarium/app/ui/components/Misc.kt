@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +28,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.herbarium.app.ui.theme.herb
@@ -70,14 +73,18 @@ fun RoundIconButton(
     size: Dp = 40.dp,
     background: Color = herb.card,
     contentColor: Color = herb.foreground,
+    contentDescription: String? = null,
 ) {
+    val desc = contentDescription
     Box(
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .size(size)
             .clip(CircleShape)
             .background(background)
             .border(1.dp, herb.border, CircleShape)
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            .semantics { if (desc != null) this.contentDescription = desc },
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -95,15 +102,19 @@ fun RoundIconButton(
     modifier: Modifier = Modifier,
     size: Dp = 40.dp,
     background: Color = herb.card,
+    contentDescription: String? = null,
     content: @Composable () -> Unit,
 ) {
+    val desc = contentDescription
     Box(
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .size(size)
             .clip(CircleShape)
             .background(background)
             .border(1.dp, herb.border, CircleShape)
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            .semantics { if (desc != null) this.contentDescription = desc },
         contentAlignment = Alignment.Center,
     ) {
         content()
