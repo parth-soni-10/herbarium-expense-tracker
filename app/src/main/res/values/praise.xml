@@ -95,4 +95,31 @@
         <item>One small entry keeps the drawers tidy, if you like.</item>
     </string-array>
 
+    <string-array name="praise_tone_gentle">
+        <item>No rush. A tiny note is enough for today.</item>
+        <item>I am here whenever you are ready.</item>
+        <item>Let us take the day one small leaf at a time.</item>
+        <item>You do not have to be perfect, only present.</item>
+        <item>Breathe. The jars can wait a moment.</item>
+        <item>Soft steps still make a path.</item>
+    </string-array>
+
+    <string-array name="praise_tone_playful">
+        <item>Ooh, a ledger adventure! I brought snacks.</item>
+        <item>The mint is placing bets on your next entry.</item>
+        <item>Your purse called. It wants a tiny check-up.</item>
+        <item>Tea first, numbers second. House rules.</item>
+        <item>I hid a star in the ledger. Go find it.</item>
+        <item>Confetti budget: generous. Let us begin.</item>
+    </string-array>
+
+    <string-array name="praise_tone_quiet">
+        <item>A quiet page, a quiet cup. Ready when you are.</item>
+        <item>Just one small line. Nothing more.</item>
+        <item>The lantern is low. We can keep this gentle.</item>
+        <item>No need to make a sound. I am listening.</item>
+        <item>A soft check-in is still a check-in.</item>
+        <item>One leaf, then rest.</item>
+    </string-array>
+
 </resources>

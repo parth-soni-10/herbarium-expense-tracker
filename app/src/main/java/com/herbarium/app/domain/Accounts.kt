@@ -3,6 +3,7 @@ package com.herbarium.app.domain
 import androidx.compose.runtime.Immutable
 import com.herbarium.app.data.db.AccountEntity
 import com.herbarium.app.data.db.AccountMoveEntity
+import com.herbarium.app.data.db.ExpenseSplitEntity
 import com.herbarium.app.data.db.RecurringEntity
 import com.herbarium.app.util.Dates
 import kotlin.math.max
@@ -26,6 +27,9 @@ data class Account(
     val openingBalanceMinor: Long,
     val last4: String,
     val sortOrder: Int,
+    val emoji: String = "🏦",
+    val paletteIndex: Int = 0,
+    val isArchived: Boolean = false,
 ) {
     val isGiftCard: Boolean get() = kind == AccountKind.GIFT_CARD
     val isBank: Boolean get() = kind == AccountKind.BANK
@@ -60,6 +64,22 @@ data class AccountBalance(
     val loadedMinor: Long,
     val spentMinor: Long,
     val moveCount: Int,
+    val projectedMinor: Long = 0L,
+)
+
+@Immutable
+data class ExpenseSplit(
+    val id: Long = 0L,
+    val expenseId: Long,
+    val accountId: Long,
+    val amountMinor: Long,
+)
+
+fun ExpenseSplitEntity.toDomain() = ExpenseSplit(
+    id = id,
+    expenseId = expenseId,
+    accountId = accountId,
+    amountMinor = amountMinor,
 )
 
 fun AccountEntity.toDomain() = Account(
@@ -69,6 +89,9 @@ fun AccountEntity.toDomain() = Account(
     openingBalanceMinor = openingBalanceMinor,
     last4 = last4,
     sortOrder = sortOrder,
+    emoji = emoji,
+    paletteIndex = paletteIndex,
+    isArchived = isArchived,
 )
 
 fun AccountMoveEntity.toDomain() = AccountMove(
@@ -95,6 +118,7 @@ data class Recurring(
     val note: String,
     val isActive: Boolean,
     val createdAt: Long,
+    val isIncome: Boolean = false,
 ) {
     fun isOverdue(today: Long): Boolean = isActive && nextEpochDay < today
     fun isDueSoon(today: Long, days: Int = 3): Boolean =
@@ -125,6 +149,7 @@ fun RecurringEntity.toDomain() = Recurring(
     note = note,
     isActive = isActive,
     createdAt = createdAt,
+    isIncome = isIncome,
 )
 
 /** Advance one occurrence, using the day-of-month anchor for month/year cadences. */
@@ -180,6 +205,7 @@ object AccountMath {
         accounts: List<Account>,
         expenses: List<Expense>,
         moves: List<AccountMove>,
+        splits: List<ExpenseSplit> = emptyList(),
     ): List<AccountBalance> {
         val balance = HashMap<Long, Long>(accounts.size)
         val loaded = HashMap<Long, Long>(accounts.size)
@@ -202,13 +228,22 @@ object AccountMath {
                 }
             }
         }
+        val splitsByExpense = splits.groupBy { it.expenseId }
         for (expense in expenses) {
-            val accountId = expense.accountId
-            balance[accountId] = (balance[accountId] ?: 0) - expense.amountMinor
-            moveCount[accountId] = (moveCount[accountId] ?: 0) + 1
-            val target = accounts.firstOrNull { it.id == accountId }
-            if (target?.isGiftCard == true) {
-                spent[target.id] = (spent[target.id] ?: 0) + expense.amountMinor
+            val legs = splitsByExpense[expense.id].orEmpty()
+            val sign = if (expense.isIncome) 1L else -1L
+            if (legs.isNotEmpty()) {
+                for (leg in legs) {
+                    applyExpenseLeg(
+                        accounts, balance, spent, moveCount,
+                        leg.accountId, leg.amountMinor * sign, expense.isIncome,
+                    )
+                }
+            } else {
+                applyExpenseLeg(
+                    accounts, balance, spent, moveCount,
+                    expense.accountId, expense.amountMinor * sign, expense.isIncome,
+                )
             }
         }
         return accounts
@@ -222,6 +257,25 @@ object AccountMath {
                     moveCount = moveCount[account.id] ?: 0,
                 )
             }
+    }
+
+    private fun applyExpenseLeg(
+        accounts: List<Account>,
+        balance: MutableMap<Long, Long>,
+        spent: MutableMap<Long, Long>,
+        moveCount: MutableMap<Long, Int>,
+        accountId: Long,
+        signedMinor: Long,
+        isIncome: Boolean,
+    ) {
+        balance[accountId] = (balance[accountId] ?: 0L) + signedMinor
+        moveCount[accountId] = (moveCount[accountId] ?: 0) + 1
+        if (!isIncome) {
+            val target = accounts.firstOrNull { it.id == accountId }
+            if (target?.isGiftCard == true) {
+                spent[target.id] = (spent[target.id] ?: 0L) - signedMinor
+            }
+        }
     }
 
     fun total(balances: List<AccountBalance>): Long = balances.sumOf { it.balanceMinor }

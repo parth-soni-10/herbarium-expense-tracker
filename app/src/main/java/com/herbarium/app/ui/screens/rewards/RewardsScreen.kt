@@ -43,6 +43,8 @@ import com.herbarium.app.domain.Achievement
 import com.herbarium.app.domain.Challenge
 import com.herbarium.app.domain.CollectibleKind
 import com.herbarium.app.domain.CollectibleState
+import com.herbarium.app.domain.CustomChallengeKind
+import com.herbarium.app.domain.CustomChallengeProgress
 import com.herbarium.app.domain.MascotMood
 import com.herbarium.app.ui.art.CollectibleArt
 import com.herbarium.app.ui.art.HerbGarden
@@ -56,10 +58,14 @@ import com.herbarium.app.ui.components.ButtonSize
 import com.herbarium.app.ui.components.ButtonVariant
 import com.herbarium.app.ui.components.HerbButton
 import com.herbarium.app.ui.components.HerbCard
+import com.herbarium.app.ui.components.HerbDialog
 import com.herbarium.app.ui.components.HerbSheet
+import com.herbarium.app.ui.components.Input
+import com.herbarium.app.ui.components.Label
 import com.herbarium.app.ui.components.LocalToaster
 import com.herbarium.app.ui.components.Progress
 import com.herbarium.app.ui.components.ScrollableTabs
+import com.herbarium.app.ui.components.Select
 import com.herbarium.app.ui.components.Separator
 import com.herbarium.app.ui.components.Tabs
 import com.herbarium.app.ui.theme.herb
@@ -78,6 +84,7 @@ fun RewardsScreen(container: AppContainer) {
     var tab by rememberSaveable { mutableStateOf(0) }
     var galleryFilter by rememberSaveable { mutableStateOf(0) }
     var detail by remember { mutableStateOf<CollectibleState?>(null) }
+    var addingQuest by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         vm.events.collect { event ->
@@ -149,6 +156,43 @@ fun RewardsScreen(container: AppContainer) {
                         title = "Monthly quest",
                         onClaim = { vm.claimChallenge(monthly) },
                     )
+                }
+            }
+            item(key = "custom-quests") {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Your quests",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.foreground,
+                            modifier = Modifier.weight(1f),
+                        )
+                        HerbButton(
+                            "New quest",
+                            onClick = { addingQuest = true },
+                            size = ButtonSize.Sm,
+                            variant = ButtonVariant.Outline,
+                            leadingEmoji = "🎯",
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    if (state.customChallenges.isEmpty()) {
+                        Text(
+                            "Make a no-spend count, a logging streak or a category cap.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.mutedForeground,
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            state.customChallenges.forEach { quest ->
+                                CustomQuestCard(
+                                    quest = quest,
+                                    onClaim = { vm.claimCustom(quest) },
+                                    onDelete = { vm.deleteCustom(quest) },
+                                )
+                            }
+                        }
+                    }
                 }
             }
             item(key = "tabs") {
@@ -263,6 +307,155 @@ fun RewardsScreen(container: AppContainer) {
                 )
             }
         }
+    }
+
+    if (addingQuest) {
+        CustomQuestDialog(
+            categories = state.categories,
+            onDismiss = { addingQuest = false },
+            onSave = { title, kind, goal, categoryId, targetMinor, weekly ->
+                vm.addCustomChallenge(title, "🎯", kind, goal, categoryId, targetMinor, weekly)
+                addingQuest = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun CustomQuestCard(
+    quest: CustomChallengeProgress,
+    onClaim: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val colors = herb
+    val fraction = if (quest.challenge.goal > 0) {
+        quest.progress.toFloat() / quest.challenge.goal
+    } else 0f
+    HerbCard(contentPadding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(quest.challenge.emoji, style = MaterialTheme.typography.headlineSmall)
+            Spacer(Modifier.size(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(quest.challenge.title, style = MaterialTheme.typography.titleSmall, color = colors.foreground)
+                Text(
+                    "${quest.challenge.kind.label} · ${quest.progress}/${quest.challenge.goal}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.mutedForeground,
+                )
+            }
+            Text("+${quest.challenge.reward}🌿", style = MaterialTheme.typography.labelMedium, color = colors.primary)
+        }
+        Spacer(Modifier.height(8.dp))
+        Progress(fraction = fraction.coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth())
+        Row(
+            modifier = Modifier.padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (quest.claimed) {
+                Badge(text = "Claimed", emoji = "🌿", variant = BadgeVariant.Outline)
+            } else if (quest.claimable) {
+                HerbButton("Claim", onClick = onClaim, size = ButtonSize.Sm)
+            } else {
+                Text(
+                    "A few more leaves to go",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.mutedForeground,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            HerbButton(
+                "Remove",
+                onClick = onDelete,
+                size = ButtonSize.Sm,
+                variant = ButtonVariant.Ghost,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CustomQuestDialog(
+    categories: List<com.herbarium.app.domain.Category>,
+    onDismiss: () -> Unit,
+    onSave: (String, CustomChallengeKind, Int, Long, Long, Boolean) -> Unit,
+) {
+    var title by remember { mutableStateOf("") }
+    var kind by remember { mutableStateOf(CustomChallengeKind.LOG_COUNT) }
+    var goalText by remember { mutableStateOf("5") }
+    var categoryId by remember { mutableStateOf(0L) }
+    var targetText by remember { mutableStateOf("") }
+    var weekly by remember { mutableStateOf(false) }
+
+    val goal = goalText.toIntOrNull() ?: 0
+    val target = com.herbarium.app.util.Money.parseToMinor(targetText) ?: 0L
+    val needsCategory = kind == CustomChallengeKind.CATEGORY_CAP
+    val valid = title.isNotBlank() && goal > 0 && (!needsCategory || (categoryId > 0L && target > 0L))
+
+    HerbDialog(
+        title = "A quest of your own",
+        onDismiss = onDismiss,
+        confirmText = "Start quest",
+        onConfirm = { if (valid) onSave(title, kind, goal, categoryId, target, weekly) },
+    ) {
+        Label("What are you chasing?")
+        Input(value = title, onValueChange = { title = it.take(40) }, placeholder = "No takeaway week")
+        Label("Kind")
+        Select(
+            items = CustomChallengeKind.entries,
+            selected = kind,
+            onSelect = { kind = it },
+            labelOf = { it.label },
+        )
+        if (kind == CustomChallengeKind.LOG_COUNT) {
+            Label("Entries to log")
+            Input(
+                value = goalText,
+                onValueChange = { goalText = it.filter(Char::isDigit).take(3) },
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+            )
+        }
+        if (kind == CustomChallengeKind.NO_SPEND_DAYS) {
+            Label("No-spend days")
+            Input(
+                value = goalText,
+                onValueChange = { goalText = it.filter(Char::isDigit).take(2) },
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+            )
+        }
+        if (kind == CustomChallengeKind.CATEGORY_CAP) {
+            Label("Drawer")
+            Select(
+                items = listOf(0L) + categories.map { it.id },
+                selected = categoryId,
+                onSelect = { categoryId = it },
+                labelOf = { id -> categories.firstOrNull { it.id == id }?.let { "${it.emoji} ${it.name}" } ?: "Choose a drawer" },
+            )
+            Label("Cap")
+            Input(
+                value = targetText,
+                onValueChange = { targetText = it },
+                placeholder = "50.00",
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Weekly window",
+                style = MaterialTheme.typography.bodyMedium,
+                color = herb.foreground,
+                modifier = Modifier.weight(1f),
+            )
+            androidx.compose.material3.Switch(checked = weekly, onCheckedChange = { weekly = it })
+        }
+        Text(
+            if (weekly) "Resets on Monday and pays 60 herb points." else "Runs to the end of the month and pays 100 herb points.",
+            style = MaterialTheme.typography.bodySmall,
+            color = herb.mutedForeground,
+            modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }
 

@@ -27,6 +27,7 @@ data class ExpenseDayGroup(
     val epochDay: Long,
     val label: String,
     val totalMinor: Long,
+    val runningMinor: Long,
     val items: List<ExpenseUi>,
 )
 
@@ -34,12 +35,18 @@ data class ExpenseDayGroup(
 data class MonthOption(val start: Long, val label: String)
 
 @Immutable
+data class AccountOption(val id: Long, val label: String)
+
+@Immutable
 data class HistoryUiState(
     val query: String = "",
     val categoryFilter: Long = 0L,
     val monthFilter: Long = 0L,
+    val accountFilter: Long = 0L,
+    val typeFilter: Int = 0,
     val categories: List<Category> = emptyList(),
     val months: List<MonthOption> = emptyList(),
+    val accounts: List<AccountOption> = emptyList(),
     val groups: List<ExpenseDayGroup> = emptyList(),
     val totalMinor: Long = 0L,
     val count: Int = 0,
@@ -48,15 +55,29 @@ data class HistoryUiState(
     val loading: Boolean = true,
 )
 
-private data class Filters(val query: String, val category: Long, val month: Long)
+private data class Filters(
+    val query: String,
+    val category: Long,
+    val month: Long,
+    val account: Long,
+    val type: Int,
+)
 
 class HistoryViewModel(private val container: AppContainer) : ViewModel() {
 
     private val query = MutableStateFlow("")
     private val categoryFilter = MutableStateFlow(0L)
     private val monthFilter = MutableStateFlow(0L)
+    private val accountFilter = MutableStateFlow(0L)
+    private val typeFilter = MutableStateFlow(0)
 
-    private val filters = combine(query, categoryFilter, monthFilter) { q, c, m -> Filters(q, c, m) }
+    private val filters = combine(
+        query,
+        categoryFilter,
+        monthFilter,
+        accountFilter,
+        typeFilter,
+    ) { q, c, m, a, t -> Filters(q, c, m, a, t) }
 
     private val _events = MutableSharedFlow<HistoryEvent>(extraBufferCapacity = 3)
     val events: SharedFlow<HistoryEvent> = _events
@@ -65,9 +86,10 @@ class HistoryViewModel(private val container: AppContainer) : ViewModel() {
         container.expenseRepository.expenses,
         container.expenseRepository.categories,
         container.settingsRepository.settings,
+        container.accountsRepository.accounts,
         filters,
-    ) { expenses, categories, settings, filter ->
-        build(expenses, categories, settings, filter)
+    ) { expenses, categories, settings, accounts, filter ->
+        build(expenses, categories, settings, accounts, filter)
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HistoryUiState())
@@ -82,6 +104,14 @@ class HistoryViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setMonth(start: Long) {
         monthFilter.value = start
+    }
+
+    fun setAccount(id: Long) {
+        accountFilter.value = id
+    }
+
+    fun setType(type: Int) {
+        typeFilter.value = type
     }
 
     fun delete(expense: ExpenseUi) {
@@ -100,6 +130,7 @@ class HistoryViewModel(private val container: AppContainer) : ViewModel() {
         expenses: List<Expense>,
         categories: List<Category>,
         settings: UserSettings,
+        accounts: List<com.herbarium.app.domain.Account>,
         filter: Filters,
     ): HistoryUiState {
         val byId = categories.associateBy { it.id }
@@ -111,6 +142,8 @@ class HistoryViewModel(private val container: AppContainer) : ViewModel() {
             .take(24)
             .map { MonthOption(it, Dates.monthYear(it)) }
             .toList()
+        val accountOptions = listOf(AccountOption(0L, "All accounts")) +
+            accounts.map { AccountOption(it.id, "${it.emoji} ${it.name}") }
 
         val queryLower = filter.query.trim().lowercase()
         val monthStart = filter.month
@@ -119,6 +152,9 @@ class HistoryViewModel(private val container: AppContainer) : ViewModel() {
         val filtered = ArrayList<Expense>(expenses.size)
         for (expense in expenses) {
             if (filter.category != 0L && expense.categoryId != filter.category) continue
+            if (filter.account != 0L && expense.accountId != filter.account) continue
+            if (filter.type == 1 && expense.isIncome) continue
+            if (filter.type == 2 && !expense.isIncome) continue
             if (monthStart > 0L && (expense.epochDay < monthStart || expense.epochDay >= monthEnd)) continue
             if (queryLower.isNotEmpty()) {
                 val categoryName = byId[expense.categoryId]?.name ?: ""
@@ -127,6 +163,15 @@ class HistoryViewModel(private val container: AppContainer) : ViewModel() {
                 ) continue
             }
             filtered += expense
+        }
+
+        // Cumulative net across all entries, so the balance beside each day reflects the
+        // ledger's running position rather than only that day's spending.
+        val runningByDay = LinkedHashMap<Long, Long>()
+        var running = 0L
+        for (expense in expenses.sortedBy { it.epochDay }) {
+            running += if (expense.isIncome) expense.amountMinor else -expense.amountMinor
+            runningByDay[expense.epochDay] = running
         }
 
         val grouped = LinkedHashMap<Long, ArrayList<ExpenseUi>>()
@@ -141,6 +186,7 @@ class HistoryViewModel(private val container: AppContainer) : ViewModel() {
                 epochDay = day,
                 label = Dates.friendlyDay(day, today),
                 totalMinor = items.sumOf { it.amountMinor },
+                runningMinor = runningByDay[day] ?: 0L,
                 items = items,
             )
         }
@@ -149,8 +195,11 @@ class HistoryViewModel(private val container: AppContainer) : ViewModel() {
             query = filter.query,
             categoryFilter = filter.category,
             monthFilter = filter.month,
+            accountFilter = filter.account,
+            typeFilter = filter.type,
             categories = categories,
             months = months,
+            accounts = accountOptions,
             groups = groups,
             totalMinor = total,
             count = filtered.size,

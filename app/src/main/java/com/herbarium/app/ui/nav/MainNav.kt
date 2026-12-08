@@ -25,16 +25,23 @@ import com.herbarium.app.ui.screens.accounts.AccountsScreen
 import com.herbarium.app.ui.screens.budget.BudgetScreen
 import com.herbarium.app.ui.screens.history.HistoryScreen
 import com.herbarium.app.ui.screens.home.HomeScreen
+import com.herbarium.app.ui.screens.inbox.InboxScreen
 import com.herbarium.app.ui.screens.recurring.RecurringScreen
 import com.herbarium.app.ui.screens.rewards.RewardsScreen
+import com.herbarium.app.ui.screens.scribble.ScribbleScreen
 import com.herbarium.app.ui.screens.settings.SettingsScreen
 
 @Composable
-fun MainNav(container: AppContainer) {
+fun MainNav(
+    container: AppContainer,
+    startDestination: String = "home",
+    sharedText: String = "",
+) {
     val navController = rememberNavController()
     val entry by navController.currentBackStackEntryAsState()
-    val route = entry?.destination?.route ?: "home"
-    val hideBar = route.startsWith("add") || route == "budget" || route == "accounts" || route == "recurring"
+    val route = entry?.destination?.route ?: startDestination
+    val hideBar = route.startsWith("add") || route == "budget" || route == "accounts" ||
+        route == "recurring" || route == "scribble" || route == "inbox"
 
     fun go(routeName: String) {
         navController.navigate(routeName) {
@@ -47,7 +54,7 @@ fun MainNav(container: AppContainer) {
     Box(Modifier.fillMaxSize()) {
         NavHost(
             navController = navController,
-            startDestination = "home",
+            startDestination = startDestination,
             modifier = Modifier.fillMaxSize(),
             enterTransition = {
                 fadeIn(spring(stiffness = 520f)) +
@@ -68,6 +75,8 @@ fun MainNav(container: AppContainer) {
                     onSeeHistory = { go("history") },
                     onBudget = { navController.navigate("budget") },
                     onRewards = { go("rewards") },
+                    onScribble = { navController.navigate("scribble") },
+                    onInbox = { go("inbox") },
                 )
             }
             composable("history") {
@@ -90,6 +99,16 @@ fun MainNav(container: AppContainer) {
             }
             composable("recurring") {
                 RecurringScreen(container = container, onBack = { navController.popBackStack() })
+            }
+            composable("scribble") {
+                ScribbleScreen(
+                    container = container,
+                    initialText = sharedText,
+                    onDone = { navController.popBackStack() },
+                )
+            }
+            composable("inbox") {
+                InboxScreen(container = container, onBack = { navController.popBackStack() })
             }
             composable("budget") {
                 BudgetScreen(container = container, onBack = { navController.popBackStack() })

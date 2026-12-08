@@ -8,4 +8,12 @@
     <string name="bill_channel">Bill reminders</string>
     <string name="bill_channel_desc">A quiet heads-up before recurring payments are due.</string>
     <string name="bill_notification_title">Bills in the ledger</string>
+    <string name="shortcut_scribble">Scribble an entry</string>
+    <string name="shortcut_scribble_long">Type an expense in plain words</string>
+    <string name="shortcut_add">New expense</string>
+    <string name="shortcut_add_long">Open the keypad and drawers</string>
+    <string name="shortcut_rewards">Rewards</string>
+    <string name="shortcut_rewards_long">Herb points, quests and treasures</string>
+    <string name="shortcut_accounts">Money</string>
+    <string name="shortcut_accounts_long">AIB, cash and gift-card balances</string>
 </resources>

@@ -8,6 +8,7 @@ import com.herbarium.app.data.db.HerbariumDatabase
 import com.herbarium.app.domain.Account
 import com.herbarium.app.domain.AccountMath
 import com.herbarium.app.domain.AccountMove
+import com.herbarium.app.domain.ExpenseSplit
 import com.herbarium.app.domain.MoveKind
 import com.herbarium.app.domain.toDomain
 import kotlinx.coroutines.Dispatchers
@@ -21,7 +22,10 @@ import kotlinx.coroutines.withContext
  * a balance is opening + transfers in - transfers out - expenses on that
  * account. Corrections are ADJUST moves, never a stored override.
  */
-class AccountsRepository(private val db: HerbariumDatabase) {
+class AccountsRepository(
+    private val db: HerbariumDatabase,
+    private val undo: UndoRepository,
+) {
 
     private val accountDao = db.accountDao()
     private val moveDao = db.accountMoveDao()
@@ -31,6 +35,10 @@ class AccountsRepository(private val db: HerbariumDatabase) {
         .flowOn(Dispatchers.Default)
 
     val moves: Flow<List<AccountMove>> = moveDao.observeAll()
+        .map { rows -> rows.map { it.toDomain() } }
+        .flowOn(Dispatchers.Default)
+
+    val splits: Flow<List<ExpenseSplit>> = db.splitDao().observeAll()
         .map { rows -> rows.map { it.toDomain() } }
         .flowOn(Dispatchers.Default)
 
@@ -44,7 +52,7 @@ class AccountsRepository(private val db: HerbariumDatabase) {
         if (fromAccountId <= 0 || toAccountId <= 0 || fromAccountId == toAccountId || amountMinor <= 0) {
             return@withContext false
         }
-        moveDao.insert(
+        val id = moveDao.insert(
             AccountMoveEntity(
                 kind = MoveKind.TRANSFER.name,
                 fromAccountId = fromAccountId,
@@ -55,6 +63,7 @@ class AccountsRepository(private val db: HerbariumDatabase) {
                 createdAt = System.currentTimeMillis(),
             ),
         )
+        undo.recordMoveDelete(id, "Transfer moved")
         true
     }
 
@@ -65,11 +74,12 @@ class AccountsRepository(private val db: HerbariumDatabase) {
             val accounts = accountDao.all().map { it.toDomain() }
             val moves = moveDao.all().map { it.toDomain() }
             val expenses = db.expenseDao().all().map { it.toDomain() }
-            val current = AccountMath.balances(accounts, expenses, moves)
+            val splits = db.splitDao().all().map { it.toDomain() }
+            val current = AccountMath.balances(accounts, expenses, moves, splits)
                 .firstOrNull { it.account.id == accountId }?.balanceMinor ?: 0L
             val delta = targetBalanceMinor - current
             if (delta == 0L) return@withContext true
-            moveDao.insert(
+            val moveId = moveDao.insert(
                 AccountMoveEntity(
                     kind = MoveKind.ADJUST.name,
                     fromAccountId = 0L,
@@ -80,6 +90,7 @@ class AccountsRepository(private val db: HerbariumDatabase) {
                     createdAt = System.currentTimeMillis(),
                 ),
             )
+            undo.recordMoveDelete(moveId, "Balance correction")
             true
         }
 
@@ -93,18 +104,48 @@ class AccountsRepository(private val db: HerbariumDatabase) {
         accountDao.setLast4(accountId, if (clean.length == 4) clean else "")
     }
 
-    suspend fun addAccount(name: String, kind: String, openingBalanceMinor: Long): Long =
-        withContext(Dispatchers.IO) {
-            val order = (accountDao.all().maxOfOrNull { it.sortOrder } ?: 0) + 1
-            accountDao.insert(
-                AccountEntity(
-                    name = name.trim().ifBlank { "New account" },
-                    kind = kind,
-                    openingBalanceMinor = openingBalanceMinor,
-                    sortOrder = order,
-                ),
-            )
-        }
+    suspend fun addAccount(
+        name: String,
+        kind: String,
+        openingBalanceMinor: Long,
+        emoji: String = "🏦",
+        paletteIndex: Int = 0,
+    ): Long = withContext(Dispatchers.IO) {
+        val order = (accountDao.all().maxOfOrNull { it.sortOrder } ?: 0) + 1
+        accountDao.insert(
+            AccountEntity(
+                name = name.trim().ifBlank { "New account" },
+                kind = kind,
+                openingBalanceMinor = openingBalanceMinor,
+                sortOrder = order,
+                emoji = emoji.take(2).ifBlank { "🏦" },
+                paletteIndex = paletteIndex.mod(8),
+            ),
+        )
+    }
+
+    suspend fun updateAccount(
+        id: Long,
+        name: String,
+        kind: String,
+        emoji: String,
+        paletteIndex: Int,
+    ) = withContext(Dispatchers.IO) {
+        val existing = accountDao.byId(id) ?: return@withContext
+        accountDao.update(
+            existing.copy(
+                name = name.trim().ifBlank { existing.name },
+                kind = kind,
+                emoji = emoji.take(2).ifBlank { existing.emoji },
+                paletteIndex = paletteIndex.mod(8),
+            ),
+        )
+    }
+
+    suspend fun setArchived(id: Long, archived: Boolean) = withContext(Dispatchers.IO) {
+        val existing = accountDao.byId(id) ?: return@withContext
+        accountDao.update(existing.copy(isArchived = archived))
+    }
 
     suspend fun reset() = withContext(Dispatchers.IO) {
         db.withTransaction {

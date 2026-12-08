@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.herbarium.app.di.AppContainer
+import com.herbarium.app.domain.Account
 import com.herbarium.app.domain.AccountBalance
 import com.herbarium.app.domain.AccountKind
 import com.herbarium.app.ui.common.EmptyBlock
@@ -73,6 +74,8 @@ fun AccountsScreen(
     var transferTo by remember { mutableStateOf(1L) }
     var adjusting by remember { mutableStateOf<AccountBalance?>(null) }
     var editingGift by remember { mutableStateOf<AccountBalance?>(null) }
+    var editingAccount by remember { mutableStateOf<Account?>(null) }
+    var addingAccount by remember { mutableStateOf(false) }
 
     Column(
         Modifier
@@ -84,6 +87,13 @@ fun AccountsScreen(
             subtitle = "AIB, cards, cash and every loaded gift card",
             onBack = onBack,
             actions = {
+                HerbButton(
+                    text = "New",
+                    onClick = { addingAccount = true },
+                    size = ButtonSize.Sm,
+                    variant = ButtonVariant.Ghost,
+                    leadingEmoji = "＋",
+                )
                 HerbButton(
                     text = "Move",
                     onClick = { transferOpen = true },
@@ -129,11 +139,12 @@ fun AccountsScreen(
             item(key = "bank_title") {
                 SectionTitle("Accounts") { Text("Balance", style = MaterialTheme.typography.labelSmall, color = colors.mutedForeground) }
             }
-            items(state.bankBalances, key = { "bank_${it.account.id}" }) { balance ->
+            items(state.bankBalances.filter { !it.account.isArchived }, key = { "bank_${it.account.id}" }) { balance ->
                 AccountRow(
                     balance = balance,
                     currency = state.currency,
                     onAdjust = { adjusting = balance },
+                    onEdit = { editingAccount = balance.account },
                 )
             }
 
@@ -149,7 +160,7 @@ fun AccountsScreen(
                     )
                 }
             } else {
-                items(state.giftCards, key = { "gift_${it.account.id}" }) { balance ->
+                items(state.giftCards.filter { !it.account.isArchived }, key = { "gift_${it.account.id}" }) { balance ->
                     GiftCardRow(
                         balance = balance,
                         currency = state.currency,
@@ -159,7 +170,35 @@ fun AccountsScreen(
                         },
                         onAdjust = { adjusting = balance },
                         onCardDigits = { editingGift = balance },
+                        onEdit = { editingAccount = balance.account },
                     )
+                }
+            }
+
+            val archived = state.balances.filter { it.account.isArchived }
+            if (archived.isNotEmpty()) {
+                item(key = "archived_title") {
+                    SectionTitle("Archived accounts")
+                }
+                items(archived, key = { "archived_${it.account.id}" }) { balance ->
+                    HerbCard(contentPadding = 12.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(balance.account.emoji, style = MaterialTheme.typography.bodyLarge)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                balance.account.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.mutedForeground,
+                                modifier = Modifier.weight(1f),
+                            )
+                            HerbButton(
+                                "Restore",
+                                onClick = { vm.archiveAccount(balance.account.id, false) },
+                                size = ButtonSize.Sm,
+                                variant = ButtonVariant.Ghost,
+                            )
+                        }
+                    }
                 }
             }
 
@@ -258,6 +297,33 @@ fun AccountsScreen(
             },
         )
     }
+
+    if (addingAccount || editingAccount != null) {
+        AccountEditorSheet(
+            existing = editingAccount,
+            currency = state.currency,
+            onDismiss = {
+                addingAccount = false
+                editingAccount = null
+            },
+            onSave = { name, kind, emoji, opening ->
+                val current = editingAccount
+                if (current == null) {
+                    vm.addAccount(name, kind.name, opening, emoji, 0)
+                } else {
+                    vm.updateAccount(current.id, name, kind.name, emoji, current.paletteIndex)
+                }
+                addingAccount = false
+                editingAccount = null
+            },
+            onArchive = editingAccount?.let { account ->
+                {
+                    vm.archiveAccount(account.id, true)
+                    editingAccount = null
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -265,9 +331,10 @@ private fun AccountRow(
     balance: AccountBalance,
     currency: com.herbarium.app.util.Currency,
     onAdjust: () -> Unit,
+    onEdit: () -> Unit,
 ) {
     val colors = herb
-    HerbCard(contentPadding = 14.dp) {
+    HerbCard(onClick = onEdit, contentPadding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
@@ -293,6 +360,13 @@ private fun AccountRow(
                     style = MaterialTheme.typography.titleMedium,
                     color = if (balance.balanceMinor < 0) colors.accent else colors.foreground,
                 )
+                if (balance.projectedMinor != 0L) {
+                    Text(
+                        "→ ${Money.formatShort(balance.balanceMinor + balance.projectedMinor, currency)} in 30d",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.mutedForeground,
+                    )
+                }
             }
             Spacer(Modifier.width(8.dp))
             HerbButton(
@@ -312,9 +386,10 @@ private fun GiftCardRow(
     onTopUp: () -> Unit,
     onAdjust: () -> Unit,
     onCardDigits: () -> Unit,
+    onEdit: () -> Unit,
 ) {
     val colors = herb
-    HerbCard(contentPadding = 14.dp) {
+    HerbCard(onClick = onEdit, contentPadding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
@@ -356,6 +431,13 @@ private fun GiftCardRow(
                     style = MaterialTheme.typography.titleMedium,
                     color = if (balance.balanceMinor < 0) colors.accent else colors.foreground,
                 )
+                if (balance.projectedMinor != 0L) {
+                    Text(
+                        "→ ${Money.formatShort(balance.balanceMinor + balance.projectedMinor, currency)} in 30d",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.mutedForeground,
+                    )
+                }
             }
             Spacer(Modifier.width(6.dp))
         }
@@ -511,6 +593,86 @@ private fun GiftCardDigitsDialog(
             placeholder = "1234",
             keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
         )
+    }
+}
+
+@Composable
+private fun AccountEditorSheet(
+    existing: Account?,
+    currency: com.herbarium.app.util.Currency,
+    onDismiss: () -> Unit,
+    onSave: (String, AccountKind, String, Long) -> Unit,
+    onArchive: (() -> Unit)?,
+) {
+    var name by remember { mutableStateOf(existing?.name ?: "") }
+    var emoji by remember { mutableStateOf(existing?.emoji ?: "🏦") }
+    var kind by remember { mutableStateOf(existing?.kind ?: AccountKind.BANK) }
+    var opening by remember { mutableStateOf("") }
+
+    HerbSheet(visible = true, onDismiss = onDismiss) {
+        Text(
+            if (existing == null) "New account" else "Edit ${existing.name}",
+            style = MaterialTheme.typography.headlineSmall,
+            color = herb.foreground,
+        )
+        Text(
+            "Bank, savings, gift card or cash. Archived accounts keep their history.",
+            style = MaterialTheme.typography.bodySmall,
+            color = herb.mutedForeground,
+            modifier = Modifier.padding(top = 3.dp, bottom = 14.dp),
+        )
+        Label("Name")
+        Input(value = name, onValueChange = { name = it }, placeholder = "My bank", modifier = Modifier.padding(top = 6.dp))
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f)) {
+                Label("Kind")
+                Select(
+                    items = AccountKind.entries,
+                    selected = kind,
+                    onSelect = { kind = it },
+                    labelOf = { accountKindLabel(it) },
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+            Column(Modifier.width(88.dp)) {
+                Label("Emoji")
+                Input(value = emoji, onValueChange = { emoji = it.take(2) }, placeholder = "🏦", modifier = Modifier.padding(top = 6.dp))
+            }
+        }
+        if (existing == null) {
+            Spacer(Modifier.height(10.dp))
+            Label("Opening balance")
+            Input(
+                value = opening,
+                onValueChange = { opening = it },
+                placeholder = "0.00",
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
+                leading = { Text(currency.symbol, color = herb.mutedForeground) },
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+        Spacer(Modifier.height(18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HerbButton("Cancel", onDismiss, variant = ButtonVariant.Ghost)
+            HerbButton(
+                if (existing == null) "Add account" else "Save",
+                onClick = {
+                    if (name.isNotBlank()) {
+                        onSave(name, kind, emoji, Money.parseToMinor(opening) ?: 0L)
+                    }
+                },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (onArchive != null) {
+            Spacer(Modifier.height(8.dp))
+            HerbButton(
+                "Archive account",
+                onClick = onArchive,
+                variant = ButtonVariant.Ghost,
+            )
+        }
     }
 }
 

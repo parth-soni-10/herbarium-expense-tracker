@@ -7,8 +7,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.herbarium.app.data.prefs.ThemeMode
 import com.herbarium.app.data.prefs.UserSettings
+import com.herbarium.app.data.prefs.VoiceTone
 import com.herbarium.app.di.AppContainer
+import com.herbarium.app.domain.BudgetPeriod
 import com.herbarium.app.domain.Category
+import com.herbarium.app.domain.CollectibleKind
+import com.herbarium.app.domain.RewardCatalog
 import com.herbarium.app.domain.toUi
 import com.herbarium.app.util.Currency
 import com.herbarium.app.util.Dates
@@ -30,6 +34,7 @@ data class SettingsUiState(
     val categories: List<Category> = emptyList(),
     val expenseCount: Int = 0,
     val busy: Boolean = false,
+    val unlockedOutfits: List<String> = emptyList(),
 )
 
 sealed interface SettingsEvent {
@@ -50,8 +55,17 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         container.expenseRepository.categories,
         container.expenseRepository.expenses,
         busy,
-    ) { settings, categories, expenses, isBusy ->
-        SettingsUiState(settings, categories, expenses.size, isBusy)
+        container.rewardRepository.unlocks,
+    ) { settings, categories, expenses, isBusy, unlocks ->
+        SettingsUiState(
+            settings = settings,
+            categories = categories,
+            expenseCount = expenses.size,
+            busy = isBusy,
+            unlockedOutfits = RewardCatalog.collectibles
+                .filter { it.kind == CollectibleKind.OUTFIT && it.id in unlocks }
+                .map { it.id },
+        )
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
@@ -66,6 +80,78 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setHaptics(enabled: Boolean) {
         viewModelScope.launch { container.settingsRepository.setHaptics(enabled) }
+    }
+
+    fun setMascot(name: String, tone: VoiceTone, outfit: String) {
+        viewModelScope.launch {
+            container.settingsRepository.setMascot(name, tone, outfit)
+            _events.emit(SettingsEvent.Message("Lian has a new look. Hello, $name.", "🌿"))
+        }
+    }
+
+    fun setBudgetPeriod(period: BudgetPeriod, paydayDay: Int) {
+        viewModelScope.launch {
+            container.settingsRepository.setBudgetPeriod(period, paydayDay)
+            _events.emit(SettingsEvent.Message("Budget window set to ${period.label}.", "🫙"))
+        }
+    }
+
+    fun togglePinnedCategory(categoryId: Long) {
+        val current = state.value.settings.pinnedCategoryIds
+            .split(',')
+            .mapNotNull { it.toLongOrNull() }
+            .toMutableSet()
+        if (!current.add(categoryId)) current.remove(categoryId)
+        viewModelScope.launch {
+            container.settingsRepository.setPinnedCategories(current.joinToString(","))
+        }
+    }
+
+    fun sendTestNotification() {
+        viewModelScope.launch {
+            val current = state.value.settings
+            val seed = (System.currentTimeMillis() / 86_400_000L).toInt()
+            withContext(Dispatchers.IO) {
+                container.reminders.notifyNow(
+                    name = current.mascotName,
+                    line = container.voice.reminder(seed),
+                )
+            }
+            _events.emit(SettingsEvent.Message("A test note is on its way.", "🔔"))
+        }
+    }
+
+    fun exportBackup(resolver: ContentResolver, uri: Uri) {
+        viewModelScope.launch {
+            runCatching {
+                val json = withContext(Dispatchers.IO) { container.backupRepository.exportJson() }
+                withContext(Dispatchers.IO) {
+                    resolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(json) }
+                }
+                _events.emit(SettingsEvent.Message("Backup written. Keep it somewhere safe.", "💾"))
+            }.onFailure {
+                _events.emit(SettingsEvent.Message("The backup could not be written.", "🍵"))
+            }
+        }
+    }
+
+    fun importBackup(resolver: ContentResolver, uri: Uri) {
+        viewModelScope.launch {
+            runCatching {
+                val text = withContext(Dispatchers.IO) {
+                    resolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                } ?: error("empty")
+                val result = withContext(Dispatchers.IO) { container.backupRepository.importJson(text) }
+                _events.emit(
+                    SettingsEvent.Message(
+                        "Backup merged: ${result.added} added, ${result.skipped} kept.",
+                        "🧺",
+                    ),
+                )
+            }.onFailure {
+                _events.emit(SettingsEvent.Message("That file is not a Herbarium backup.", "🍵"))
+            }
+        }
     }
 
     fun setReminders(enabled: Boolean, hour: Int, minute: Int) {

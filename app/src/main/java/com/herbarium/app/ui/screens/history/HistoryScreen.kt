@@ -121,6 +121,7 @@ fun HistoryScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val options = remember(state.months) {
                 listOf(MonthOption(0L, "All time")) + state.months
@@ -133,9 +134,48 @@ fun HistoryScreen(
                 modifier = Modifier.weight(1f),
                 placeholder = "All time",
             )
+            Select(
+                items = state.accounts,
+                selected = state.accounts.firstOrNull { it.id == state.accountFilter } ?: state.accounts.firstOrNull(),
+                onSelect = { vm.setAccount(it.id) },
+                labelOf = { it.label },
+                modifier = Modifier.weight(1f),
+                placeholder = "All accounts",
+            )
         }
 
         Spacer(Modifier.height(10.dp))
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item(key = "type-all") {
+                StickerChip(
+                    text = "Everything",
+                    selected = state.typeFilter == 0,
+                    onClick = { vm.setType(0) },
+                    emoji = "📓",
+                )
+            }
+            item(key = "type-spend") {
+                StickerChip(
+                    text = "Spending",
+                    selected = state.typeFilter == 1,
+                    onClick = { vm.setType(1) },
+                    emoji = "🪙",
+                )
+            }
+            item(key = "type-income") {
+                StickerChip(
+                    text = "Income",
+                    selected = state.typeFilter == 2,
+                    onClick = { vm.setType(2) },
+                    emoji = "🌾",
+                )
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
         LazyRow(
             contentPadding = PaddingValues(horizontal = 18.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -187,6 +227,8 @@ fun HistoryScreen(
                                         vm.setQuery("")
                                         vm.setCategory(0L)
                                         vm.setMonth(0L)
+                                        vm.setAccount(0L)
+                                        vm.setType(0)
                                     }
                                 },
                                 size = ButtonSize.Sm,
@@ -249,11 +291,18 @@ private fun DayGroupCard(
                 style = MaterialTheme.typography.labelLarge,
                 color = colors.foreground,
             )
-            Text(
-                text = Money.format(group.totalMinor, currency),
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.mutedForeground,
-            )
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = Money.format(group.totalMinor, currency),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.mutedForeground,
+                )
+                Text(
+                    text = "balance ${Money.format(group.runningMinor, currency)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (group.runningMinor < 0) colors.accent else colors.primary,
+                )
+            }
         }
         Spacer(Modifier.height(4.dp))
         group.items.forEachIndexed { index, expense ->

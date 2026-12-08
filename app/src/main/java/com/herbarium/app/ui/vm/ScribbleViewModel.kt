@@ -1,0 +1,121 @@
+package com.herbarium.app.ui.vm
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.herbarium.app.di.AppContainer
+import com.herbarium.app.domain.Account
+import com.herbarium.app.domain.Category
+import com.herbarium.app.domain.ParsedEntry
+import com.herbarium.app.domain.QuickEntryParser
+import com.herbarium.app.util.Currency
+import com.herbarium.app.util.Dates
+import com.herbarium.app.util.Money
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+@Immutable
+data class ScribbleUiState(
+    val text: String = "",
+    val parsed: ParsedEntry = ParsedEntry(),
+    val categories: List<Category> = emptyList(),
+    val accounts: List<Account> = emptyList(),
+    val currency: Currency = Currency.INR,
+    val saving: Boolean = false,
+) {
+    val canSave: Boolean get() = parsed.amountMinor > 0 && parsed.categoryId != null && parsed.accountId != null
+}
+
+sealed interface ScribbleEvent {
+    data class Saved(val message: String) : ScribbleEvent
+    data class Problem(val message: String) : ScribbleEvent
+}
+
+class ScribbleViewModel(private val container: AppContainer) : ViewModel() {
+
+    private val textState = MutableStateFlow("")
+    private val saving = MutableStateFlow(false)
+    private val _events = MutableSharedFlow<ScribbleEvent>(extraBufferCapacity = 4)
+    val events: SharedFlow<ScribbleEvent> = _events
+
+    val state: StateFlow<ScribbleUiState> = combine(
+        textState,
+        container.expenseRepository.categories,
+        container.accountsRepository.accounts,
+        container.settingsRepository.settings,
+        saving,
+    ) { text, categories, accounts, settings, isSaving ->
+        val availableAccounts = accounts.filter { !it.isArchived }
+        val parsed = if (text.isBlank()) {
+            ParsedEntry()
+        } else {
+            QuickEntryParser.parse(text, categories, availableAccounts, settings.currency)
+        }
+        val withDefaults = parsed.copy(
+            categoryId = parsed.categoryId
+                ?: categories.firstOrNull { it.id == settings.lastCategoryId }?.id
+                ?: categories.firstOrNull()?.id,
+            accountId = parsed.accountId
+                ?: availableAccounts.firstOrNull { it.id == settings.lastAccountId }?.id
+                ?: availableAccounts.firstOrNull()?.id,
+        )
+        ScribbleUiState(
+            text = text,
+            parsed = withDefaults,
+            categories = categories,
+            accounts = availableAccounts,
+            currency = settings.currency,
+            saving = isSaving,
+        )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScribbleUiState())
+
+    fun setText(value: String) = textState.update { value.take(300) }
+
+    fun save() {
+        val current = state.value
+        val parsed = current.parsed
+        if (parsed.amountMinor <= 0L || parsed.categoryId == null) {
+            viewModelScope.launch { _events.emit(ScribbleEvent.Problem("Add an amount and a drawer.")) }
+            return
+        }
+        saving.value = true
+        viewModelScope.launch {
+            val account = current.accounts.firstOrNull { it.id == parsed.accountId }
+            val result = container.expenseRepository.save(
+                id = 0L,
+                amountMinor = parsed.amountMinor,
+                categoryId = parsed.categoryId,
+                note = parsed.note,
+                epochDay = parsed.epochDay,
+                accountId = parsed.accountId ?: 1L,
+                giftCardLast4 = account?.last4 ?: "",
+                isIncome = parsed.isIncome,
+            )
+            saving.value = false
+            if (result.id > 0L) {
+                container.settingsRepository.setLastAccount(parsed.accountId ?: 1L)
+                container.settingsRepository.setLastCategory(parsed.categoryId)
+                val message = container.voice.log((parsed.amountMinor + parsed.epochDay).toInt())
+                container.notificationRepository.add(
+                    if (parsed.isIncome) "Income scribbled in" else "Scribble tucked in",
+                    message,
+                    "ledger",
+                )
+                _events.emit(ScribbleEvent.Saved(message))
+            } else {
+                _events.emit(ScribbleEvent.Problem("The ledger did not accept that one."))
+            }
+        }
+    }
+}

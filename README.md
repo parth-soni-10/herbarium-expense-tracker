@@ -15,12 +15,21 @@ herb apothecary. Native Kotlin + Jetpack Compose, Room, DataStore, no network pe
 **Log fast**
 - Amount → drawer → save. Quick-log chips on Home preselect a drawer, so a repeat expense is
   three taps and typing.
+- Natural-language scribble: "lidl groceries 4.47 revolut yesterday" or "salary 3200 aib" is
+  parsed locally into an amount, drawer, account, date and income flag.
+- Share text to Herbarium from another app, or use the long-press shortcuts for Scribble,
+  New expense, Rewards and Money.
 - Custom numeric keypad, date stepper, notes, instant edit and delete.
+- Split an expense across two accounts; each account carries its own leg.
+- Income entries and paydays, kept out of spending totals but included in account balances.
 - Eight default drawers (Food, Transport, Shopping, Bills, Fun, Health, Savings, Other) plus
-  any custom drawers you add.
+  any custom drawers you add, with pinned drawers on Home and a persistent undo row after
+  edits, deletes, bill payments and skips.
 
 **Budgets as medicine jars**
 - A monthly budget per drawer, drawn as a jar that fills and drains with a spring.
+- Budget window can follow the calendar month, a week, a fortnight or a pay cycle (payday day).
+- Safe-to-spend today: the remaining period budget paced across the days left.
 - Monthly jar on Home, a dedicated "Medicine jars" screen with sliders and quick amounts.
 - Overspending is never shamed. The mascot switches to a gentle, supportive tone.
 
@@ -28,8 +37,9 @@ herb apothecary. Native Kotlin + Jetpack Compose, Room, DataStore, no network pe
 - Custom Canvas donut chart of the month by drawer.
 - Custom Canvas weekly bars and a month sparkline.
 - Monthly totals, remaining budget, daily average and days left.
-- History with whole-ledger search (note or drawer), drawer filter, month filter, totals,
-  edit and delete.
+- History with whole-ledger search (note or drawer), drawer, month, account and income/spending
+  filters, day totals, a running ledger balance, edit and delete.
+- Recurring suggestions: repeated note + drawer pairs become one-tap schedules.
 
 **Rewards**
 - Herb points for logging, daily first entries, streaks, quiet days and challenges.
@@ -38,20 +48,28 @@ herb apothecary. Native Kotlin + Jetpack Compose, Room, DataStore, no network pe
   points. All drawn as vector/Canvas art — no images.
 - 11 achievements and a rotating weekly challenge plus a monthly challenge, with claimable
   rewards and a petal/sparkle celebration.
+- Make your own quests: log a number of entries, keep no-spend days, or stay under a category
+  cap, weekly or monthly.
 - Lian, the chibi apothecary, reacts to every action with 70 encouraging lines stored in
-  `res/values/praise.xml`. Her mood (happy, proud, worried, sleepy) follows the budget.
+  `res/values/praise.xml`. Her mood (happy, proud, worried, sleepy) follows the budget, and
+  her name, voice tone and unlocked outfit are yours to set.
 
 **Practical**
 - Accounts and gift cards, ported from `cents.`: AIB, Revolut, Revolut Savings, Cash, and
   Tesco/Lidl/Aldi gift cards. Balances are earned from the ledger — starts, expenses, top-ups,
-  transfers and corrections — never stored overrides.
+  transfers and corrections — never stored overrides. Add your own accounts with an emoji,
+  rename them, or archive them without losing history.
+- 30-day balance projection from upcoming recurring bills and paydays.
 - Gift-card logic: top up from AIB, spend by choosing the card in Add, keep the active four
   digits, and see loaded versus spent.
 - Recurring payments: daily, weekly, fortnightly, monthly or yearly schedules with a drawer,
   account, next date, paid/skip/edit/remove. Marking one paid writes a normal expense and
-  advances the date.
+  advances the date. Income schedules raise the balance.
 - Bill reminders: a 09:00 check for anything due in the next three days, with an aggregate,
   quiet notification. Toggleable and permission-aware.
+- In-app inbox: mascot notes, bill nudges and ledger events gather behind the Home bell, with
+  unread badges and mark-all-read.
+- Versioned JSON backup export and merge-import (by preserved IDs, never wiping the ledger).
 - CSV export through the system file picker (UTF-8 with a BOM for spreadsheets).
 - Currency selector (10 currencies) applied to ledgers and account balances; light mode and
   "night lantern" dark mode.
@@ -68,7 +86,7 @@ herb apothecary. Native Kotlin + Jetpack Compose, Room, DataStore, no network pe
 
 - Kotlin 2.0.21, Jetpack Compose (BOM 2024.12.01), Material 3 as a foundation only.
 - compileSdk 36 / targetSdk 36 (Android 16), minSdk 24.
-- Room 2.6.1 (KSP, schema v2 with a tested 1→2 migration), Preferences DataStore,
+- Room 2.6.1 (KSP, schema v3 with tested 1→2 and 2→3 migrations), Preferences DataStore,
   WorkManager 2.10, Navigation Compose.
 - Single activity, `ViewModel` + `StateFlow`, manual dependency injection (`di/AppContainer.kt`).
 - Animations: `Animatable`, `updateTransition`, springs, Canvas. No Lottie, no chart library,
