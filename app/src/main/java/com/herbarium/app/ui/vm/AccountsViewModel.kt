@@ -50,13 +50,14 @@ class AccountsViewModel(private val container: AppContainer) : ViewModel() {
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val events: SharedFlow<String> = _events
 
-    val state: StateFlow<AccountsUiState> = combine(
+    private val base = combine(
         container.accountsRepository.accounts,
         container.accountsRepository.moves,
         container.expenseRepository.expenses,
         container.settingsRepository.settings,
-    ) { accounts, moves, expenses, settings ->
-        val balances = AccountMath.balances(accounts, expenses, moves)
+        container.accountsRepository.splits,
+    ) { accounts, moves, expenses, settings, splits ->
+        val balances = AccountMath.balances(accounts, expenses, moves, splits)
         val byId = accounts.associateBy { it.id }
         AccountsUiState(
             currency = settings.currency,
@@ -75,6 +76,29 @@ class AccountsViewModel(private val container: AppContainer) : ViewModel() {
                 )
             },
             loading = false,
+        )
+    }
+
+    val state: StateFlow<AccountsUiState> = combine(
+        base,
+        container.recurringRepository.items,
+    ) { current, recurring ->
+        val today = Dates.todayEpochDay()
+        val projections = HashMap<Long, Long>()
+        for (item in recurring) {
+            if (!item.isActive) continue
+            var date = item.nextEpochDay
+            var guard = 0
+            while (date <= today + 30 && guard++ < 400) {
+                val signed = if (item.isIncome) item.amountMinor else -item.amountMinor
+                projections[item.accountId] = (projections[item.accountId] ?: 0L) + signed
+                date = com.herbarium.app.domain.advanceRecurring(date, item.frequency, item.dayOfMonth)
+            }
+        }
+        current.copy(
+            balances = current.balances.map {
+                it.copy(projectedMinor = projections[it.account.id] ?: 0L)
+            },
         )
     }
         .flowOn(Dispatchers.Default)
@@ -113,14 +137,28 @@ class AccountsViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun addAccount(name: String, kind: String, openingMinor: Long) {
+    fun addAccount(name: String, kind: String, openingMinor: Long, emoji: String, paletteIndex: Int) {
         if (name.isBlank()) {
             viewModelScope.launch { _events.emit("Name the new account first.") }
             return
         }
         viewModelScope.launch {
-            container.accountsRepository.addAccount(name, kind, openingMinor)
+            container.accountsRepository.addAccount(name, kind, openingMinor, emoji, paletteIndex)
             _events.emit("A new account joins the shelf.")
+        }
+    }
+
+    fun archiveAccount(accountId: Long, archived: Boolean) {
+        viewModelScope.launch {
+            container.accountsRepository.setArchived(accountId, archived)
+            _events.emit(if (archived) "Account archived. Its history is safe." else "Account restored.")
+        }
+    }
+
+    fun updateAccount(id: Long, name: String, kind: String, emoji: String, paletteIndex: Int) {
+        viewModelScope.launch {
+            container.accountsRepository.updateAccount(id, name, kind, emoji, paletteIndex)
+            _events.emit("Account details saved.")
         }
     }
 }

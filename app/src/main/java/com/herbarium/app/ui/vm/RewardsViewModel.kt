@@ -8,9 +8,14 @@ import com.herbarium.app.domain.Achievement
 import com.herbarium.app.domain.Challenge
 import com.herbarium.app.domain.Collectible
 import com.herbarium.app.domain.CollectibleState
+import com.herbarium.app.domain.CustomChallenge
+import com.herbarium.app.domain.CustomChallengeKind
+import com.herbarium.app.domain.CustomChallengeProgress
+import com.herbarium.app.domain.CustomChallenges
 import com.herbarium.app.domain.Insights
 import com.herbarium.app.domain.RewardCatalog
 import com.herbarium.app.domain.TrackerSnapshot
+import com.herbarium.app.domain.toDomain
 import com.herbarium.app.util.Dates
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -34,6 +39,8 @@ data class RewardsUiState(
     val monthly: Challenge? = null,
     val next: Collectible? = null,
     val unlockedCount: Int = 0,
+    val customChallenges: List<CustomChallengeProgress> = emptyList(),
+    val categories: List<com.herbarium.app.domain.Category> = emptyList(),
     val loading: Boolean = true,
 )
 
@@ -50,8 +57,9 @@ class RewardsViewModel(private val container: AppContainer) : ViewModel() {
         container.expenseRepository.categories,
         container.rewardRepository.points,
         container.rewardRepository.claims,
-    ) { expenses, categories, points, claims ->
-        build(expenses, categories, points, claims)
+        container.challengeRepository.items,
+    ) { expenses, categories, points, claims, challenges ->
+        build(expenses, categories, points, claims, challenges)
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RewardsUiState())
@@ -69,6 +77,7 @@ class RewardsViewModel(private val container: AppContainer) : ViewModel() {
         categories: List<com.herbarium.app.domain.Category>,
         points: Int,
         claims: Set<String>,
+        custom: List<com.herbarium.app.data.db.CustomChallengeEntity>,
     ): RewardsUiState {
         val today = Dates.todayEpochDay()
         val streak = Insights.streak(expenses, today)
@@ -92,6 +101,9 @@ class RewardsViewModel(private val container: AppContainer) : ViewModel() {
         val week = RewardCatalog.weekExpenses(expenses, today)
         val weekly = RewardCatalog.weeklyChallenge(Dates.weekStart(today), week, today, claims)
         val monthly = RewardCatalog.monthlyChallenge(Dates.monthKey(today), noSpend, claims)
+        val customProgress = custom.map {
+            CustomChallenges.progress(it.toDomain(), expenses, today, claims)
+        }
         return RewardsUiState(
             points = points,
             streak = streak,
@@ -102,8 +114,66 @@ class RewardsViewModel(private val container: AppContainer) : ViewModel() {
             monthly = monthly,
             next = RewardCatalog.nextCollectible(points),
             unlockedCount = unlockedCount,
+            customChallenges = customProgress,
+            categories = categories,
             loading = false,
         )
+    }
+
+    fun addCustomChallenge(
+        title: String,
+        emoji: String,
+        kind: CustomChallengeKind,
+        goal: Int,
+        categoryId: Long,
+        targetMinor: Long,
+        weekly: Boolean,
+    ) {
+        if (title.isBlank() || goal <= 0) return
+        viewModelScope.launch {
+            val (start, end) = CustomChallenges.defaultWindow(Dates.todayEpochDay(), weekly)
+            container.challengeRepository.add(
+                com.herbarium.app.data.db.CustomChallengeEntity(
+                    title = title.trim().take(40),
+                    description = kind.label,
+                    emoji = emoji.take(2).ifBlank { "🎯" },
+                    kind = kind.name,
+                    goal = goal,
+                    categoryId = categoryId,
+                    targetMinor = targetMinor,
+                    startEpoch = start,
+                    endEpoch = end,
+                    reward = if (weekly) 60 else 100,
+                    createdAt = System.currentTimeMillis(),
+                ),
+            )
+            _events.emit(RewardsEvent("A new quest for the cabinet.", 0))
+        }
+    }
+
+    fun claimCustom(progress: CustomChallengeProgress) {
+        if (!progress.claimable) return
+        viewModelScope.launch {
+            val awarded = container.rewardRepository.claim(
+                id = "custom-${progress.challenge.id}",
+                points = progress.challenge.reward,
+                reason = "challenge:custom",
+            )
+            if (awarded) {
+                _events.emit(
+                    RewardsEvent(
+                        container.voice.reward(progress.challenge.id.hashCode()),
+                        progress.challenge.reward,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun deleteCustom(progress: CustomChallengeProgress) {
+        viewModelScope.launch {
+            container.challengeRepository.delete(progress.challenge.id)
+        }
     }
 
     fun claimAchievement(achievement: Achievement) {

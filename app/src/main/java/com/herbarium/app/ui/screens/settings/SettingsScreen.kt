@@ -41,7 +41,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.herbarium.app.BuildConfig
 import com.herbarium.app.data.prefs.ThemeMode
+import com.herbarium.app.data.prefs.VoiceTone
 import com.herbarium.app.di.AppContainer
+import com.herbarium.app.domain.BudgetPeriod
+import com.herbarium.app.domain.CollectibleKind
+import com.herbarium.app.domain.RewardCatalog
 import com.herbarium.app.ui.common.HerbTopBar
 import com.herbarium.app.ui.components.Badge
 import com.herbarium.app.ui.components.BadgeVariant
@@ -56,8 +60,9 @@ import com.herbarium.app.ui.components.HerbSwitch
 import com.herbarium.app.ui.components.Input
 import com.herbarium.app.ui.components.Label
 import com.herbarium.app.ui.components.LocalToaster
-import com.herbarium.app.ui.components.Separator
 import com.herbarium.app.ui.components.Select
+import com.herbarium.app.ui.components.Separator
+import com.herbarium.app.ui.components.StickerChip
 import com.herbarium.app.ui.theme.herb
 import com.herbarium.app.ui.vm.SettingsEvent
 import com.herbarium.app.ui.vm.SettingsViewModel
@@ -84,6 +89,7 @@ fun SettingsScreen(
     var confirmReset by remember { mutableStateOf(false) }
     var pendingEnableReminder by remember { mutableStateOf(false) }
     var pendingEnableBills by remember { mutableStateOf(false) }
+    var mascotOpen by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -110,6 +116,18 @@ fun SettingsScreen(
         contract = ActivityResultContracts.CreateDocument("text/csv"),
     ) { uri ->
         if (uri != null) vm.export(context.contentResolver, uri)
+    }
+
+    val backupExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) vm.exportBackup(context.contentResolver, uri)
+    }
+
+    val backupImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) vm.importBackup(context.contentResolver, uri)
     }
 
     LaunchedEffect(Unit) {
@@ -143,6 +161,47 @@ fun SettingsScreen(
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 122.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            item(key = "mascot") {
+                SettingsSection(title = "Lian") {
+                    SettingsActionRow(
+                        title = "Name, voice & outfit",
+                        subtitle = "${settings.mascotName} · ${settings.voiceTone.name.lowercase()} · ${
+                            settings.mascotOutfit.ifBlank { "everyday robe" }
+                        }",
+                    ) { mascotOpen = true }
+                }
+            }
+
+            item(key = "quicklog") {
+                SettingsSection(title = "Quick log") {
+                    Text(
+                        "Pin a few drawers to the home shelf. Long lists stay in the budget page.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.mutedForeground,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                    val pinned = settings.pinnedCategoryIds
+                        .split(',')
+                        .mapNotNull { it.toLongOrNull() }
+                        .toHashSet()
+                    state.categories.chunked(3).forEach { row ->
+                        Row(
+                            modifier = Modifier.padding(vertical = 3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            row.forEach { category ->
+                                StickerChip(
+                                    text = category.name,
+                                    selected = category.id in pinned,
+                                    onClick = { vm.togglePinnedCategory(category.id) },
+                                    emoji = category.emoji,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             item(key = "appearance") {
                 SettingsSection(title = "Appearance") {
                     SettingsRow(title = "Theme", subtitle = "Day parchment or night lantern") {
@@ -183,6 +242,31 @@ fun SettingsScreen(
                             labelOf = { "${it.code} · ${it.symbol}" },
                             modifier = Modifier.width(140.dp),
                         )
+                    }
+                    Separator(Modifier.padding(vertical = 8.dp))
+                    SettingsRow(
+                        title = "Budget window",
+                        subtitle = "The safe-to-spend pace and jar window",
+                    ) {
+                        Select(
+                            items = BudgetPeriod.entries,
+                            selected = settings.budgetPeriod,
+                            onSelect = { vm.setBudgetPeriod(it, settings.paydayDay) },
+                            labelOf = { it.label },
+                            modifier = Modifier.width(134.dp),
+                        )
+                    }
+                    if (settings.budgetPeriod == BudgetPeriod.PAY_CYCLE) {
+                        Separator(Modifier.padding(vertical = 8.dp))
+                        SettingsRow(title = "Payday", subtitle = "Day of the month") {
+                            Select(
+                                items = (1..28).toList(),
+                                selected = settings.paydayDay,
+                                onSelect = { vm.setBudgetPeriod(settings.budgetPeriod, it) },
+                                labelOf = { "Day $it" },
+                                modifier = Modifier.width(108.dp),
+                            )
+                        }
                     }
                     Separator(Modifier.padding(vertical = 8.dp))
                     SettingsActionRow(
@@ -285,11 +369,30 @@ fun SettingsScreen(
                             )
                         }
                     }
+                    Separator(Modifier.padding(vertical = 8.dp))
+                    SettingsActionRow(
+                        title = "Send a test note",
+                        subtitle = "Checks notification permission and the channel",
+                    ) { vm.sendTestNotification() }
                 }
             }
 
             item(key = "data") {
                 SettingsSection(title = "Data") {
+                    SettingsActionRow(
+                        title = "Export backup",
+                        subtitle = "Versioned JSON of every drawer, bill and treasure",
+                    ) {
+                        backupExportLauncher.launch("herbarium-backup-${Dates.todayEpochDay()}.json")
+                    }
+                    Separator(Modifier.padding(vertical = 8.dp))
+                    SettingsActionRow(
+                        title = "Merge a backup",
+                        subtitle = "Adds missing records without wiping this ledger",
+                    ) {
+                        backupImportLauncher.launch(arrayOf("application/json", "text/plain"))
+                    }
+                    Separator(Modifier.padding(vertical = 8.dp))
                     SettingsActionRow(
                         title = "Export CSV",
                         subtitle = "A scroll of every entry, ready for a spreadsheet",
@@ -391,6 +494,66 @@ fun SettingsScreen(
                 text = "All entries, budgets, points and treasures will return to their first-day state. Currency, PIN and reminders stay.",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.mutedForeground,
+            )
+        }
+    }
+
+    if (mascotOpen) {
+        MascotDialog(
+            settings = settings,
+            unlockedOutfits = state.unlockedOutfits,
+            onDismiss = { mascotOpen = false },
+            onSave = { name, tone, outfit ->
+                vm.setMascot(name, tone, outfit)
+                mascotOpen = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun MascotDialog(
+    settings: com.herbarium.app.data.prefs.UserSettings,
+    unlockedOutfits: List<String>,
+    onDismiss: () -> Unit,
+    onSave: (String, VoiceTone, String) -> Unit,
+) {
+    var name by remember { mutableStateOf(settings.mascotName) }
+    var tone by remember { mutableStateOf(settings.voiceTone) }
+    var outfit by remember { mutableStateOf(settings.mascotOutfit) }
+    val outfits = buildList {
+        add("" to "Everyday robe")
+        RewardCatalog.collectibles
+            .filter { it.kind == CollectibleKind.OUTFIT && (it.id in unlockedOutfits || it.id == settings.mascotOutfit) }
+            .forEach { add(it.id to it.name) }
+    }
+    HerbDialog(
+        title = "Lian's little mirror",
+        onDismiss = onDismiss,
+        confirmText = "Save",
+        onConfirm = { onSave(name, tone, outfit) },
+    ) {
+        Label("Name")
+        Input(value = name, onValueChange = { name = it.take(24) }, placeholder = "Lian")
+        Label("Voice")
+        Select(
+            items = VoiceTone.entries,
+            selected = tone,
+            onSelect = { tone = it },
+            labelOf = { it.name.lowercase().replaceFirstChar { c -> c.uppercase() } },
+        )
+        Label("Outfit")
+        Select(
+            items = outfits,
+            selected = outfits.firstOrNull { it.first == outfit } ?: outfits.first(),
+            onSelect = { outfit = it.first },
+            labelOf = { it.second },
+        )
+        if (unlockedOutfits.isEmpty()) {
+            Text(
+                "Unlock outfits in the reward cabinet as your herb points grow.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

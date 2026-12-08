@@ -40,7 +40,11 @@ import com.herbarium.app.ui.theme.herb
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun HerbariumRoot(container: AppContainer) {
+fun HerbariumRoot(
+    container: AppContainer,
+    startDestination: String = "home",
+    sharedText: String = "",
+) {
     val context = LocalView.current.context
     val settings by container.settingsRepository.settings
         .collectAsStateWithLifecycle(initialValue = UserSettings())
@@ -76,8 +80,15 @@ fun HerbariumRoot(container: AppContainer) {
                 if (settings.pinEnabled && !unlocked) {
                     LockScreen(container = container, settings = settings, onUnlocked = {})
                 } else {
-                    MainNav(container)
+                    MainNav(container, startDestination = startDestination, sharedText = sharedText)
                 }
+                UndoHost(
+                    container = container,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 84.dp),
+                )
                 ToastHost(
                     state = toaster,
                     modifier = Modifier

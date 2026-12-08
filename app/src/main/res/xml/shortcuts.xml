@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="scribble"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher_foreground"
+        android:shortcutShortLabel="@string/shortcut_scribble"
+        android:shortcutLongLabel="@string/shortcut_scribble_long">
+        <intent
+            android:action="com.herbarium.app.SCRIBBLE"
+            android:targetPackage="com.herbarium.app"
+            android:targetClass="com.herbarium.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="new_expense"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher_foreground"
+        android:shortcutShortLabel="@string/shortcut_add"
+        android:shortcutLongLabel="@string/shortcut_add_long">
+        <intent
+            android:action="com.herbarium.app.NEW_EXPENSE"
+            android:targetPackage="com.herbarium.app"
+            android:targetClass="com.herbarium.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="rewards"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher_foreground"
+        android:shortcutShortLabel="@string/shortcut_rewards"
+        android:shortcutLongLabel="@string/shortcut_rewards_long">
+        <intent
+            android:action="com.herbarium.app.REWARDS"
+            android:targetPackage="com.herbarium.app"
+            android:targetClass="com.herbarium.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="accounts"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher_foreground"
+        android:shortcutShortLabel="@string/shortcut_accounts"
+        android:shortcutLongLabel="@string/shortcut_accounts_long">
+        <intent
+            android:action="com.herbarium.app.ACCOUNTS"
+            android:targetPackage="com.herbarium.app"
+            android:targetClass="com.herbarium.app.MainActivity" />
+    </shortcut>
+</shortcuts>

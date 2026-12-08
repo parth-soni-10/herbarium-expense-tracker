@@ -1,0 +1,260 @@
+package com.herbarium.app.data.repo
+
+import androidx.room.withTransaction
+import com.herbarium.app.data.db.AccountEntity
+import com.herbarium.app.data.db.AccountMoveEntity
+import com.herbarium.app.data.db.CategoryEntity
+import com.herbarium.app.data.db.ClaimEntity
+import com.herbarium.app.data.db.CustomChallengeEntity
+import com.herbarium.app.data.db.ExpenseEntity
+import com.herbarium.app.data.db.ExpenseSplitEntity
+import com.herbarium.app.data.db.HerbariumDatabase
+import com.herbarium.app.data.db.PointEventEntity
+import com.herbarium.app.data.db.RecurringEntity
+import com.herbarium.app.data.db.UnlockEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class BackupResult(val added: Int, val skipped: Int, val total: Int)
+
+/**
+ * Versioned JSON backup with a merge import. IDs are preserved and clashes are
+ * left alone, which makes a restore safe on a device that already has entries.
+ * No serialization library: org.json is part of Android.
+ */
+class BackupRepository(private val db: HerbariumDatabase) {
+
+    suspend fun exportJson(): String = withContext(Dispatchers.IO) {
+        val root = JSONObject()
+        root.put("app", "Herbarium")
+        root.put("version", 3)
+        root.put("exportedAt", System.currentTimeMillis())
+
+        root.put("categories", JSONArray().apply {
+            for (e in db.categoryDao().all()) put(JSONObject().apply {
+                put("id", e.id); put("name", e.name); put("emoji", e.emoji)
+                put("palette", e.paletteIndex); put("budget", e.budgetMinor)
+                put("sort", e.sortOrder); put("custom", e.isCustom)
+            })
+        })
+        root.put("accounts", JSONArray().apply {
+            for (e in db.accountDao().all()) put(JSONObject().apply {
+                put("id", e.id); put("name", e.name); put("kind", e.kind)
+                put("opening", e.openingBalanceMinor); put("last4", e.last4)
+                put("sort", e.sortOrder); put("emoji", e.emoji)
+                put("palette", e.paletteIndex); put("archived", e.isArchived)
+            })
+        })
+        root.put("moves", JSONArray().apply {
+            for (e in db.accountMoveDao().all()) put(JSONObject().apply {
+                put("id", e.id); put("kind", e.kind); put("from", e.fromAccountId)
+                put("to", e.toAccountId); put("amount", e.amountMinor); put("note", e.note)
+                put("epochDay", e.epochDay); put("createdAt", e.createdAt)
+            })
+        })
+        root.put("expenses", JSONArray().apply {
+            for (e in db.expenseDao().all()) put(JSONObject().apply {
+                put("id", e.id); put("amount", e.amountMinor); put("category", e.categoryId)
+                put("note", e.note); put("epochDay", e.epochDay); put("createdAt", e.createdAt)
+                put("account", e.accountId); put("last4", e.giftCardLast4); put("income", e.isIncome)
+            })
+        })
+        root.put("splits", JSONArray().apply {
+            for (e in db.splitDao().all()) put(JSONObject().apply {
+                put("id", e.id); put("expense", e.expenseId); put("account", e.accountId)
+                put("amount", e.amountMinor)
+            })
+        })
+        root.put("recurring", JSONArray().apply {
+            for (e in db.recurringDao().all()) put(JSONObject().apply {
+                put("id", e.id); put("title", e.title); put("amount", e.amountMinor)
+                put("category", e.categoryId); put("account", e.accountId)
+                put("frequency", e.frequency); put("day", e.dayOfMonth)
+                put("next", e.nextEpochDay); put("note", e.note)
+                put("active", e.isActive); put("createdAt", e.createdAt); put("income", e.isIncome)
+            })
+        })
+        root.put("points", JSONArray().apply {
+            for (e in db.rewardDao().allPoints()) put(JSONObject().apply {
+                put("id", e.id); put("delta", e.delta); put("reason", e.reason)
+                put("epochDay", e.epochDay); put("createdAt", e.createdAt)
+            })
+        })
+        root.put("unlocks", JSONArray().apply {
+            for (e in db.rewardDao().allUnlocks()) put(JSONObject().apply {
+                put("key", e.key); put("kind", e.kind); put("at", e.unlockedAt)
+            })
+        })
+        root.put("claims", JSONArray().apply {
+            for (e in db.rewardDao().allClaims()) put(JSONObject().apply {
+                put("id", e.id); put("points", e.points); put("at", e.claimedAt)
+            })
+        })
+        root.put("challenges", JSONArray().apply {
+            for (e in db.challengeDao().all()) put(JSONObject().apply {
+                put("id", e.id); put("title", e.title); put("description", e.description)
+                put("emoji", e.emoji); put("kind", e.kind); put("goal", e.goal)
+                put("category", e.categoryId); put("target", e.targetMinor)
+                put("start", e.startEpoch); put("end", e.endEpoch)
+                put("reward", e.reward); put("createdAt", e.createdAt)
+            })
+        })
+        root.toString(2)
+    }
+
+    suspend fun importJson(text: String): BackupResult = withContext(Dispatchers.IO) {
+        val root = JSONObject(text)
+        if (root.optString("app") != "Herbarium") {
+            throw IllegalArgumentException("That is not a Herbarium backup.")
+        }
+        var added = 0
+        var skipped = 0
+        db.withTransaction {
+            val categoryIds = db.categoryDao().all().mapTo(HashSet()) { it.id }
+            val categories = array(root, "categories").mapNotNull { o ->
+                runCatching {
+                    CategoryEntity(
+                        id = o.getLong("id"), name = o.getString("name"), emoji = o.getString("emoji"),
+                        paletteIndex = o.optInt("palette"), budgetMinor = o.optLong("budget"),
+                        sortOrder = o.optInt("sort"), isCustom = o.optBoolean("custom"),
+                    )
+                }.getOrNull()
+            }
+            val newCategories = categories.filter { categoryIds.add(it.id) }
+            db.categoryDao().insertAllIgnore(newCategories)
+            added += newCategories.size; skipped += categories.size - newCategories.size
+
+            val accountIds = db.accountDao().all().mapTo(HashSet()) { it.id }
+            val accounts = array(root, "accounts").mapNotNull { o ->
+                runCatching {
+                    AccountEntity(
+                        id = o.getLong("id"), name = o.getString("name"), kind = o.getString("kind"),
+                        openingBalanceMinor = o.optLong("opening"), last4 = o.optString("last4"),
+                        sortOrder = o.optInt("sort"), emoji = o.optString("emoji", "🏦"),
+                        paletteIndex = o.optInt("palette"), isArchived = o.optBoolean("archived"),
+                    )
+                }.getOrNull()
+            }
+            val newAccounts = accounts.filter { accountIds.add(it.id) }
+            db.accountDao().insertAllIgnore(newAccounts)
+            added += newAccounts.size; skipped += accounts.size - newAccounts.size
+
+            val moveIds = db.accountMoveDao().all().mapTo(HashSet()) { it.id }
+            val moves = array(root, "moves").mapNotNull { o ->
+                runCatching {
+                    AccountMoveEntity(
+                        id = o.getLong("id"), kind = o.getString("kind"),
+                        fromAccountId = o.getLong("from"), toAccountId = o.getLong("to"),
+                        amountMinor = o.getLong("amount"), note = o.optString("note"),
+                        epochDay = o.getLong("epochDay"), createdAt = o.optLong("createdAt"),
+                    )
+                }.getOrNull()
+            }
+            val newMoves = moves.filter { moveIds.add(it.id) }
+            db.accountMoveDao().insertAllIgnore(newMoves)
+            added += newMoves.size; skipped += moves.size - newMoves.size
+
+            val expenseIds = db.expenseDao().all().mapTo(HashSet()) { it.id }
+            val expenses = array(root, "expenses").mapNotNull { o ->
+                runCatching {
+                    ExpenseEntity(
+                        id = o.getLong("id"), amountMinor = o.getLong("amount"),
+                        categoryId = o.getLong("category"), note = o.optString("note"),
+                        epochDay = o.getLong("epochDay"), createdAt = o.optLong("createdAt"),
+                        accountId = o.optLong("account", 1), giftCardLast4 = o.optString("last4"),
+                        isIncome = o.optBoolean("income"),
+                    )
+                }.getOrNull()
+            }
+            val newExpenses = expenses.filter { expenseIds.add(it.id) }
+            db.expenseDao().insertAllIgnore(newExpenses)
+            added += newExpenses.size; skipped += expenses.size - newExpenses.size
+
+            val splitIds = db.splitDao().all().mapTo(HashSet()) { it.id }
+            val splits = array(root, "splits").mapNotNull { o ->
+                runCatching {
+                    ExpenseSplitEntity(
+                        id = o.getLong("id"), expenseId = o.getLong("expense"),
+                        accountId = o.getLong("account"), amountMinor = o.getLong("amount"),
+                    )
+                }.getOrNull()
+            }
+            val newSplits = splits.filter { splitIds.add(it.id) }
+            db.splitDao().insertAllIgnore(newSplits)
+            added += newSplits.size; skipped += splits.size - newSplits.size
+
+            val recurringIds = db.recurringDao().all().mapTo(HashSet()) { it.id }
+            val recurring = array(root, "recurring").mapNotNull { o ->
+                runCatching {
+                    RecurringEntity(
+                        id = o.getLong("id"), title = o.getString("title"), amountMinor = o.getLong("amount"),
+                        categoryId = o.getLong("category"), accountId = o.getLong("account"),
+                        frequency = o.getString("frequency"), dayOfMonth = o.optInt("day", 1),
+                        nextEpochDay = o.getLong("next"), note = o.optString("note"),
+                        isActive = o.optBoolean("active", true), createdAt = o.optLong("createdAt"),
+                        isIncome = o.optBoolean("income"),
+                    )
+                }.getOrNull()
+            }
+            val newRecurring = recurring.filter { recurringIds.add(it.id) }
+            db.recurringDao().insertAllIgnore(newRecurring)
+            added += newRecurring.size; skipped += recurring.size - newRecurring.size
+
+            val points = array(root, "points").mapNotNull { o ->
+                runCatching {
+                    PointEventEntity(
+                        id = o.getLong("id"), delta = o.getInt("delta"), reason = o.optString("reason"),
+                        epochDay = o.optLong("epochDay"), createdAt = o.optLong("createdAt"),
+                    )
+                }.getOrNull()
+            }
+            val existingPointIds = db.rewardDao().allPoints().mapTo(HashSet()) { it.id }
+            val newPoints = points.filter { existingPointIds.add(it.id) }
+            db.rewardDao().insertPointsIgnore(newPoints)
+            added += newPoints.size; skipped += points.size - newPoints.size
+
+            val unlocks = array(root, "unlocks").mapNotNull { o ->
+                runCatching {
+                    UnlockEntity(o.getString("key"), o.optString("kind"), o.optLong("at"))
+                }.getOrNull()
+            }
+            db.rewardDao().insertUnlocksIgnore(unlocks)
+            added += unlocks.size
+
+            val claims = array(root, "claims").mapNotNull { o ->
+                runCatching {
+                    ClaimEntity(o.getString("id"), o.optInt("points"), o.optLong("at"))
+                }.getOrNull()
+            }
+            db.rewardDao().insertClaimsIgnore(claims)
+            added += claims.size
+
+            val challengeIds = db.challengeDao().all().mapTo(HashSet()) { it.id }
+            val challenges = array(root, "challenges").mapNotNull { o ->
+                runCatching {
+                    CustomChallengeEntity(
+                        id = o.getLong("id"), title = o.getString("title"),
+                        description = o.optString("description"), emoji = o.optString("emoji", "🎯"),
+                        kind = o.getString("kind"), goal = o.optInt("goal", 1),
+                        categoryId = o.optLong("category"), targetMinor = o.optLong("target"),
+                        startEpoch = o.getLong("start"), endEpoch = o.getLong("end"),
+                        reward = o.optInt("reward", 30), createdAt = o.optLong("createdAt"),
+                    )
+                }.getOrNull()
+            }
+            val newChallenges = challenges.filter { challengeIds.add(it.id) }
+            db.challengeDao().insertAllIgnore(newChallenges)
+            added += newChallenges.size; skipped += challenges.size - newChallenges.size
+        }
+        BackupResult(added = added, skipped = skipped, total = added + skipped)
+    }
+
+    private fun array(root: JSONObject, key: String): List<JSONObject> {
+        val a = root.optJSONArray(key) ?: return emptyList()
+        return (0 until a.length()).mapNotNull { i ->
+            runCatching { a.getJSONObject(i) }.getOrNull()
+        }
+    }
+}

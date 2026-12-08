@@ -16,9 +16,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ClaimEntity::class,
         AccountEntity::class,
         AccountMoveEntity::class,
+        ExpenseSplitEntity::class,
         RecurringEntity::class,
+        UndoEntity::class,
+        NotificationEntity::class,
+        CustomChallengeEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class HerbariumDatabase : RoomDatabase() {
@@ -27,7 +31,11 @@ abstract class HerbariumDatabase : RoomDatabase() {
     abstract fun rewardDao(): RewardDao
     abstract fun accountDao(): AccountDao
     abstract fun accountMoveDao(): AccountMoveDao
+    abstract fun splitDao(): SplitDao
     abstract fun recurringDao(): RecurringDao
+    abstract fun undoDao(): UndoDao
+    abstract fun notificationDao(): NotificationDao
+    abstract fun challengeDao(): ChallengeDao
 
     companion object {
         const val NAME = "herbarium.db"
@@ -35,7 +43,7 @@ abstract class HerbariumDatabase : RoomDatabase() {
         fun build(context: Context): HerbariumDatabase =
             Room.databaseBuilder(context.applicationContext, HerbariumDatabase::class.java, NAME)
                 .addCallback(SeedCallback)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                 .build()
     }
@@ -97,6 +105,83 @@ private val MIGRATION_1_2 = object : Migration(1, 2) {
         db.execSQL("CREATE INDEX IF NOT EXISTS index_recurring_payments_nextEpochDay ON recurring_payments (nextEpochDay)")
         db.execSQL("CREATE INDEX IF NOT EXISTS index_expenses_accountId ON expenses (accountId)")
         db.execSQL(accountSeedSql())
+    }
+}
+
+/**
+ * v3: custom/archived accounts, split payments, income entries, persistent undo
+ * journal, in-app notifications and user-created challenges.
+ */
+private val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE accounts ADD COLUMN emoji TEXT NOT NULL DEFAULT '🏦'")
+        db.execSQL("ALTER TABLE accounts ADD COLUMN paletteIndex INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE accounts ADD COLUMN isArchived INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE expenses ADD COLUMN isIncome INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE recurring_payments ADD COLUMN isIncome INTEGER NOT NULL DEFAULT 0")
+        db.execSQL(
+            """
+            UPDATE accounts SET emoji = CASE kind
+                WHEN 'SAVINGS' THEN '🏮'
+                WHEN 'GIFT_CARD' THEN '🎁'
+                WHEN 'CASH' THEN '💶'
+                ELSE '🏦' END
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS expense_splits (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                expenseId INTEGER NOT NULL,
+                accountId INTEGER NOT NULL,
+                amountMinor INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_expense_splits_expenseId ON expense_splits (expenseId)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_expense_splits_accountId ON expense_splits (accountId)")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS undo_actions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                kind TEXT NOT NULL,
+                label TEXT NOT NULL,
+                payload TEXT NOT NULL,
+                createdAt INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS notifications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                title TEXT NOT NULL,
+                body TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                createdAt INTEGER NOT NULL,
+                readAt INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_notifications_createdAt ON notifications (createdAt)")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS custom_challenges (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL,
+                emoji TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                goal INTEGER NOT NULL,
+                categoryId INTEGER NOT NULL,
+                targetMinor INTEGER NOT NULL,
+                startEpoch INTEGER NOT NULL,
+                endEpoch INTEGER NOT NULL,
+                reward INTEGER NOT NULL,
+                createdAt INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
     }
 }
 

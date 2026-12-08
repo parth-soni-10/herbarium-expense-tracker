@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.herbarium.app.domain.BudgetPeriod
 import com.herbarium.app.util.Currency
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -24,6 +25,8 @@ private val Context.herbariumDataStore by preferencesDataStore(name = "herbarium
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+enum class VoiceTone { GENTLE, PLAYFUL, QUIET }
+
 @androidx.compose.runtime.Immutable
 data class UserSettings(
     val currency: Currency = Currency.INR,
@@ -35,8 +38,15 @@ data class UserSettings(
     val reminderMinute: Int = 0,
     val billReminders: Boolean = true,
     val lastAccountId: Long = 1L,
+    val lastCategoryId: Long = 1L,
     val haptics: Boolean = true,
     val seeded: Boolean = false,
+    val mascotName: String = "Lian",
+    val voiceTone: VoiceTone = VoiceTone.GENTLE,
+    val mascotOutfit: String = "",
+    val budgetPeriod: BudgetPeriod = BudgetPeriod.MONTHLY,
+    val paydayDay: Int = 25,
+    val pinnedCategoryIds: String = "",
 ) {
     val pinEnabled: Boolean get() = !pinHash.isNullOrBlank() && !pinSalt.isNullOrBlank()
 }
@@ -53,7 +63,14 @@ class SettingsRepository(private val context: Context) {
         val reminderMinute = intPreferencesKey("reminder_minute")
         val billReminders = booleanPreferencesKey("bill_reminders")
         val lastAccountId = longPreferencesKey("last_account_id")
+        val lastCategoryId = longPreferencesKey("last_category_id")
         val haptics = booleanPreferencesKey("haptics")
+        val mascotName = stringPreferencesKey("mascot_name")
+        val voiceTone = stringPreferencesKey("voice_tone")
+        val mascotOutfit = stringPreferencesKey("mascot_outfit")
+        val budgetPeriod = stringPreferencesKey("budget_period")
+        val paydayDay = intPreferencesKey("payday_day")
+        val pinnedCategories = stringPreferencesKey("pinned_categories")
         val seeded = booleanPreferencesKey("seeded")
     }
 
@@ -71,8 +88,17 @@ class SettingsRepository(private val context: Context) {
                 reminderMinute = prefs[Keys.reminderMinute] ?: 0,
                 billReminders = prefs[Keys.billReminders] ?: true,
                 lastAccountId = prefs[Keys.lastAccountId] ?: 1L,
+                lastCategoryId = prefs[Keys.lastCategoryId] ?: 1L,
                 haptics = prefs[Keys.haptics] ?: true,
                 seeded = prefs[Keys.seeded] ?: false,
+                mascotName = prefs[Keys.mascotName] ?: "Lian",
+                voiceTone = runCatching { VoiceTone.valueOf(prefs[Keys.voiceTone] ?: "GENTLE") }
+                    .getOrDefault(VoiceTone.GENTLE),
+                mascotOutfit = prefs[Keys.mascotOutfit] ?: "",
+                budgetPeriod = runCatching { BudgetPeriod.valueOf(prefs[Keys.budgetPeriod] ?: "MONTHLY") }
+                    .getOrDefault(BudgetPeriod.MONTHLY),
+                paydayDay = (prefs[Keys.paydayDay] ?: 25).coerceIn(1, 28),
+                pinnedCategoryIds = prefs[Keys.pinnedCategories] ?: "",
             )
         }
         .flowOn(Dispatchers.IO)
@@ -90,6 +116,21 @@ class SettingsRepository(private val context: Context) {
     suspend fun setHaptics(enabled: Boolean) = edit { it[Keys.haptics] = enabled }
 
     suspend fun setLastAccount(accountId: Long) = edit { it[Keys.lastAccountId] = accountId }
+
+    suspend fun setLastCategory(categoryId: Long) = edit { it[Keys.lastCategoryId] = categoryId }
+
+    suspend fun setMascot(name: String, tone: VoiceTone, outfit: String) = edit {
+        it[Keys.mascotName] = name.trim().ifBlank { "Lian" }.take(24)
+        it[Keys.voiceTone] = tone.name
+        it[Keys.mascotOutfit] = outfit
+    }
+
+    suspend fun setBudgetPeriod(period: BudgetPeriod, paydayDay: Int) = edit {
+        it[Keys.budgetPeriod] = period.name
+        it[Keys.paydayDay] = paydayDay.coerceIn(1, 28)
+    }
+
+    suspend fun setPinnedCategories(ids: String) = edit { it[Keys.pinnedCategories] = ids }
 
     suspend fun setBillReminders(enabled: Boolean) = edit { it[Keys.billReminders] = enabled }
 

@@ -13,6 +13,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.herbarium.app.EXTRA_OPEN
 import com.herbarium.app.MainActivity
 import com.herbarium.app.R
 import com.herbarium.app.data.prefs.SettingsRepository
@@ -45,6 +46,31 @@ class ReminderScheduler(private val context: Context) {
 
     fun cancel() {
         WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+    }
+
+    /** Immediate test notification, useful from Settings and for verifying permission. */
+    fun notifyNow(name: String, line: String) {
+        ensureChannel()
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN, "inbox")
+        }
+        val pending = PendingIntent.getActivity(
+            context,
+            2,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("$name says")
+            .setContentText(line)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(line))
+            .setContentIntent(pending)
+            .setAutoCancel(true)
+            .build()
+        runCatching { manager.notify(TEST_NOTIFICATION_ID, notification) }
     }
 
     /** Daily 09:00 check for recurring bills that are due or overdue. */
@@ -112,6 +138,7 @@ class ReminderScheduler(private val context: Context) {
         const val BILL_TAG = "herbarium-bill-reminder"
         const val NOTIFICATION_ID = 1101
         const val BILL_NOTIFICATION_ID = 1102
+        const val TEST_NOTIFICATION_ID = 1103
     }
 }
 
@@ -140,6 +167,7 @@ class ReminderWorker(
         val line = MascotVoice(applicationContext.resources).reminder(daySeed)
         val intent = Intent(applicationContext, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN, "inbox")
         }
         val pending = PendingIntent.getActivity(
             applicationContext,
@@ -149,7 +177,7 @@ class ReminderWorker(
         )
         val notification = NotificationCompat.Builder(applicationContext, ReminderScheduler.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(applicationContext.getString(R.string.notification_title))
+            .setContentTitle("${settings.mascotName} says")
             .setContentText(line)
             .setStyle(NotificationCompat.BigTextStyle().bigText(line))
             .setContentIntent(pending)
@@ -157,6 +185,10 @@ class ReminderWorker(
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .build()
         runCatching { manager.notify(ReminderScheduler.NOTIFICATION_ID, notification) }
+        val container = (applicationContext as? com.herbarium.app.HerbariumApp)?.container
+        runCatching {
+            container?.notificationRepository?.add("${settings.mascotName} says", line, "reminder")
+        }
         return Result.success()
     }
 }
@@ -193,6 +225,7 @@ class BillReminderWorker(
         }
         val intent = Intent(applicationContext, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN, "recurring")
         }
         val pending = PendingIntent.getActivity(
             applicationContext,
@@ -210,6 +243,7 @@ class BillReminderWorker(
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .build()
         runCatching { manager.notify(ReminderScheduler.BILL_NOTIFICATION_ID, notification) }
+        container.notificationRepository.add(applicationContext.getString(R.string.bill_notification_title), line, "bill")
         return Result.success()
     }
 }

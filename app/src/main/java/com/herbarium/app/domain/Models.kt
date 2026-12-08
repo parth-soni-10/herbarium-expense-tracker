@@ -23,6 +23,7 @@ data class Expense(
     val createdAt: Long,
     val accountId: Long = 1L,
     val giftCardLast4: String = "",
+    val isIncome: Boolean = false,
 )
 
 @Immutable

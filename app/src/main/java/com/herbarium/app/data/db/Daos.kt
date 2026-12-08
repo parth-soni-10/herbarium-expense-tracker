@@ -25,6 +25,9 @@ interface ExpenseDao {
     @Insert
     suspend fun insertAll(expenses: List<ExpenseEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAllIgnore(expenses: List<ExpenseEntity>)
+
     @Update
     suspend fun update(expense: ExpenseEntity)
 
@@ -61,6 +64,9 @@ interface CategoryDao {
     @Insert
     suspend fun insert(category: CategoryEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAllIgnore(categories: List<CategoryEntity>)
+
     @Update
     suspend fun update(category: CategoryEntity)
 
@@ -88,14 +94,29 @@ interface RewardDao {
     @Insert
     suspend fun addPointEvent(event: PointEventEntity)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertPointsIgnore(events: List<PointEventEntity>)
+
+    @Query("SELECT * FROM point_events")
+    suspend fun allPoints(): List<PointEventEntity>
+
     @Query("SELECT * FROM unlocks")
     fun observeUnlocks(): Flow<List<UnlockEntity>>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertUnlock(unlock: UnlockEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertUnlocksIgnore(unlocks: List<UnlockEntity>)
+
+    @Query("SELECT * FROM unlocks")
+    suspend fun allUnlocks(): List<UnlockEntity>
+
     @Query("SELECT * FROM claims")
     fun observeClaims(): Flow<List<ClaimEntity>>
+
+    @Query("SELECT * FROM claims")
+    suspend fun allClaims(): List<ClaimEntity>
 
     @Query("DELETE FROM claims")
     suspend fun clearClaims()
@@ -108,6 +129,9 @@ interface RewardDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertClaim(claim: ClaimEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertClaimsIgnore(claims: List<ClaimEntity>)
 
     @Query("DELETE FROM point_events")
     suspend fun clearPoints()
@@ -126,6 +150,9 @@ interface AccountDao {
 
     @Insert
     suspend fun insert(account: AccountEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAllIgnore(accounts: List<AccountEntity>)
 
     @Update
     suspend fun update(account: AccountEntity)
@@ -151,10 +178,37 @@ interface AccountMoveDao {
     @Insert
     suspend fun insert(move: AccountMoveEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAllIgnore(moves: List<AccountMoveEntity>)
+
     @Query("DELETE FROM account_moves WHERE id = :id")
     suspend fun delete(id: Long)
 
     @Query("DELETE FROM account_moves")
+    suspend fun clear()
+}
+
+@Dao
+interface SplitDao {
+    @Query("SELECT * FROM expense_splits")
+    fun observeAll(): Flow<List<ExpenseSplitEntity>>
+
+    @Query("SELECT * FROM expense_splits")
+    suspend fun all(): List<ExpenseSplitEntity>
+
+    @Query("SELECT * FROM expense_splits WHERE expenseId = :expenseId")
+    suspend fun byExpense(expenseId: Long): List<ExpenseSplitEntity>
+
+    @Insert
+    suspend fun insertAll(splits: List<ExpenseSplitEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAllIgnore(splits: List<ExpenseSplitEntity>)
+
+    @Query("DELETE FROM expense_splits WHERE expenseId = :expenseId")
+    suspend fun deleteByExpense(expenseId: Long)
+
+    @Query("DELETE FROM expense_splits")
     suspend fun clear()
 }
 
@@ -172,6 +226,9 @@ interface RecurringDao {
     @Insert
     suspend fun insert(item: RecurringEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAllIgnore(items: List<RecurringEntity>)
+
     @Update
     suspend fun update(item: RecurringEntity)
 
@@ -179,5 +236,68 @@ interface RecurringDao {
     suspend fun delete(id: Long)
 
     @Query("DELETE FROM recurring_payments")
+    suspend fun clear()
+}
+
+@Dao
+interface UndoDao {
+    @Query("SELECT * FROM undo_actions ORDER BY id DESC LIMIT 1")
+    fun observeLatest(): Flow<UndoEntity?>
+
+    @Query("SELECT * FROM undo_actions ORDER BY id DESC LIMIT 1")
+    suspend fun latest(): UndoEntity?
+
+    @Insert
+    suspend fun insert(action: UndoEntity): Long
+
+    @Query("DELETE FROM undo_actions WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM undo_actions WHERE id NOT IN (SELECT id FROM undo_actions ORDER BY id DESC LIMIT 20)")
+    suspend fun trim()
+
+    @Query("DELETE FROM undo_actions")
+    suspend fun clear()
+}
+
+@Dao
+interface NotificationDao {
+    @Query("SELECT * FROM notifications ORDER BY createdAt DESC, id DESC")
+    fun observeAll(): Flow<List<NotificationEntity>>
+
+    @Query("SELECT COUNT(*) FROM notifications WHERE readAt = 0")
+    fun observeUnread(): Flow<Int>
+
+    @Insert
+    suspend fun insert(notice: NotificationEntity): Long
+
+    @Query("UPDATE notifications SET readAt = :at WHERE id = :id")
+    suspend fun markRead(id: Long, at: Long)
+
+    @Query("UPDATE notifications SET readAt = :at WHERE readAt = 0")
+    suspend fun markAllRead(at: Long)
+
+    @Query("DELETE FROM notifications")
+    suspend fun clear()
+}
+
+@Dao
+interface ChallengeDao {
+    @Query("SELECT * FROM custom_challenges ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<CustomChallengeEntity>>
+
+    @Query("SELECT * FROM custom_challenges ORDER BY createdAt DESC")
+    suspend fun all(): List<CustomChallengeEntity>
+
+    @Insert
+    suspend fun insert(challenge: CustomChallengeEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAllIgnore(challenges: List<CustomChallengeEntity>)
+
+    @Query("DELETE FROM custom_challenges WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM custom_challenges")
     suspend fun clear()
 }

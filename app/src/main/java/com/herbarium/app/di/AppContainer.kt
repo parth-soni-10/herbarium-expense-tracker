@@ -5,9 +5,13 @@ import com.herbarium.app.data.db.HerbariumDatabase
 import com.herbarium.app.data.prefs.SettingsRepository
 import com.herbarium.app.data.repo.CsvExporter
 import com.herbarium.app.data.repo.AccountsRepository
+import com.herbarium.app.data.repo.BackupRepository
+import com.herbarium.app.data.repo.ChallengeRepository
 import com.herbarium.app.data.repo.ExpenseRepository
+import com.herbarium.app.data.repo.NotificationRepository
 import com.herbarium.app.data.repo.RecurringRepository
 import com.herbarium.app.data.repo.RewardRepository
+import com.herbarium.app.data.repo.UndoRepository
 import com.herbarium.app.util.MascotVoice
 import com.herbarium.app.work.ReminderScheduler
 import kotlinx.coroutines.CoroutineScope
@@ -31,9 +35,13 @@ class AppContainer(context: Context) {
     val database: HerbariumDatabase = HerbariumDatabase.build(appContext)
     val settingsRepository = SettingsRepository(appContext)
     val rewardRepository = RewardRepository(database, appScope)
-    val expenseRepository = ExpenseRepository(database, rewardRepository)
-    val accountsRepository = AccountsRepository(database)
-    val recurringRepository = RecurringRepository(database, expenseRepository)
+    val undoRepository = UndoRepository(database)
+    val expenseRepository = ExpenseRepository(database, rewardRepository, undoRepository)
+    val accountsRepository = AccountsRepository(database, undoRepository)
+    val recurringRepository = RecurringRepository(database, expenseRepository, undoRepository)
+    val notificationRepository = NotificationRepository(database)
+    val challengeRepository = ChallengeRepository(database)
+    val backupRepository = BackupRepository(database)
     val csvExporter = CsvExporter()
     val voice = MascotVoice(appContext.resources)
     val reminders = ReminderScheduler(appContext)
@@ -58,6 +66,11 @@ class AppContainer(context: Context) {
             val settings = runCatching { settingsRepository.settings.first() }.getOrNull()
             if (settings?.billReminders == true) {
                 runCatching { reminders.scheduleBillCheck() }
+            }
+            if (settings?.remindersEnabled == true) {
+                runCatching {
+                    reminders.schedule(settings.reminderHour, settings.reminderMinute)
+                }
             }
             startupReady.value = true
         }
