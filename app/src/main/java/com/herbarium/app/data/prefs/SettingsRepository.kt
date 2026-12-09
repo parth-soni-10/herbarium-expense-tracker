@@ -30,7 +30,7 @@ enum class VoiceTone { GENTLE, PLAYFUL, QUIET }
 @androidx.compose.runtime.Immutable
 data class UserSettings(
     val currency: Currency = Currency.INR,
-    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themeMode: ThemeMode = ThemeMode.LIGHT,
     val pinHash: String? = null,
     val pinSalt: String? = null,
     val remindersEnabled: Boolean = false,
@@ -40,8 +40,10 @@ data class UserSettings(
     val lastAccountId: Long = 1L,
     val lastCategoryId: Long = 1L,
     val haptics: Boolean = true,
+    val biometricEnabled: Boolean = false,
     val seeded: Boolean = false,
-    val mascotName: String = "Lian",
+    val userName: String = DEFAULT_USER_NAME,
+    val mascotName: String = "Maomao",
     val voiceTone: VoiceTone = VoiceTone.GENTLE,
     val mascotOutfit: String = "",
     val budgetPeriod: BudgetPeriod = BudgetPeriod.MONTHLY,
@@ -65,6 +67,8 @@ class SettingsRepository(private val context: Context) {
         val lastAccountId = longPreferencesKey("last_account_id")
         val lastCategoryId = longPreferencesKey("last_category_id")
         val haptics = booleanPreferencesKey("haptics")
+        val biometric = booleanPreferencesKey("biometric_unlock")
+        val userName = stringPreferencesKey("user_name")
         val mascotName = stringPreferencesKey("mascot_name")
         val voiceTone = stringPreferencesKey("voice_tone")
         val mascotOutfit = stringPreferencesKey("mascot_outfit")
@@ -79,8 +83,8 @@ class SettingsRepository(private val context: Context) {
         .map { prefs ->
             UserSettings(
                 currency = Currency.fromCode(prefs[Keys.currency]),
-                themeMode = runCatching { ThemeMode.valueOf(prefs[Keys.theme] ?: "SYSTEM") }
-                    .getOrDefault(ThemeMode.SYSTEM),
+                themeMode = runCatching { ThemeMode.valueOf(prefs[Keys.theme] ?: "LIGHT") }
+                    .getOrDefault(ThemeMode.LIGHT),
                 pinHash = prefs[Keys.pinHash],
                 pinSalt = prefs[Keys.pinSalt],
                 remindersEnabled = prefs[Keys.reminders] ?: false,
@@ -90,8 +94,10 @@ class SettingsRepository(private val context: Context) {
                 lastAccountId = prefs[Keys.lastAccountId] ?: 1L,
                 lastCategoryId = prefs[Keys.lastCategoryId] ?: 1L,
                 haptics = prefs[Keys.haptics] ?: true,
+                biometricEnabled = prefs[Keys.biometric] ?: false,
                 seeded = prefs[Keys.seeded] ?: false,
-                mascotName = prefs[Keys.mascotName] ?: "Lian",
+                userName = normalizeUserName(prefs[Keys.userName].orEmpty()),
+                mascotName = prefs[Keys.mascotName] ?: "Maomao",
                 voiceTone = runCatching { VoiceTone.valueOf(prefs[Keys.voiceTone] ?: "GENTLE") }
                     .getOrDefault(VoiceTone.GENTLE),
                 mascotOutfit = prefs[Keys.mascotOutfit] ?: "",
@@ -115,12 +121,18 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setHaptics(enabled: Boolean) = edit { it[Keys.haptics] = enabled }
 
+    suspend fun setBiometricEnabled(enabled: Boolean) = edit { it[Keys.biometric] = enabled }
+
     suspend fun setLastAccount(accountId: Long) = edit { it[Keys.lastAccountId] = accountId }
 
     suspend fun setLastCategory(categoryId: Long) = edit { it[Keys.lastCategoryId] = categoryId }
 
+    suspend fun setUserName(name: String) = edit {
+        it[Keys.userName] = normalizeUserName(name)
+    }
+
     suspend fun setMascot(name: String, tone: VoiceTone, outfit: String) = edit {
-        it[Keys.mascotName] = name.trim().ifBlank { "Lian" }.take(24)
+        it[Keys.mascotName] = name.trim().ifBlank { "Maomao" }.take(24)
         it[Keys.voiceTone] = tone.name
         it[Keys.mascotOutfit] = outfit
     }

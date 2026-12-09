@@ -1,11 +1,13 @@
 package com.herbarium.app.data.repo
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.herbarium.app.data.db.AccountEntity
 import com.herbarium.app.data.db.CategoryEntity
+import com.herbarium.app.data.db.CustomChallengeEntity
 import com.herbarium.app.data.db.HerbariumDatabase
 import com.herbarium.app.domain.ExpenseSplit
 import com.herbarium.app.domain.Frequency
@@ -27,6 +29,12 @@ import org.junit.runner.RunWith
 class RepositoryFlowTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun theAppOptsOutOfAndroidBackup() {
+        val flags = context.applicationInfo.flags
+        assertEquals("Android backup must stay off", 0, flags and ApplicationInfo.FLAG_ALLOW_BACKUP)
+    }
 
     @Test
     fun splitExpenseDeleteUndoAndInboxRoundTrip() = runBlocking {
@@ -112,6 +120,122 @@ class RepositoryFlowTest {
             assertNotNull(undo.undo())
             assertNull(expenses.byId(paid.entryId))
             assertEquals(next, recurring.all().single().nextEpochDay)
+        } finally {
+            scope.cancel()
+            db.close()
+        }
+    }
+
+    @Test
+    fun deletingADrawerMovesItsRecordsAndKeepsTheLastOne() = runBlocking {
+        val db = open()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            seed(db)
+            db.categoryDao().insert(
+                CategoryEntity(
+                    id = 8,
+                    name = "Other",
+                    emoji = "🫙",
+                    paletteIndex = 7,
+                    budgetMinor = 100_000,
+                    sortOrder = 1,
+                    isCustom = false,
+                ),
+            )
+            val undo = UndoRepository(db)
+            val expenses = ExpenseRepository(db, RewardRepository(db, scope), undo)
+            val recurring = RecurringRepository(db, expenses, undo)
+
+            val saved = expenses.save(
+                id = 0,
+                amountMinor = 1_000,
+                categoryId = 1,
+                note = "moves with the drawer",
+                epochDay = 20_000,
+            )
+            recurring.save(
+                Recurring(
+                    id = 0,
+                    title = "Rent",
+                    amountMinor = 85_000,
+                    categoryId = 1,
+                    accountId = 1,
+                    frequency = Frequency.MONTHLY,
+                    dayOfMonth = 1,
+                    nextEpochDay = 20_000,
+                    note = "",
+                    isActive = true,
+                    createdAt = 1_000,
+                ),
+            )
+            db.challengeDao().insert(
+                CustomChallengeEntity(
+                    title = "Cap the drawer",
+                    description = "",
+                    emoji = "🎯",
+                    kind = "CATEGORY_CAP",
+                    goal = 1,
+                    categoryId = 1,
+                    targetMinor = 50_000,
+                    startEpoch = 19_000,
+                    endEpoch = 30_000,
+                    reward = 100,
+                    createdAt = 1_000,
+                ),
+            )
+
+            assertEquals("Other", expenses.deleteCategory(1))
+            assertEquals(8L, expenses.byId(saved.id)?.categoryId)
+            assertEquals(8L, recurring.all().single().categoryId)
+            assertEquals(8L, db.challengeDao().all().single().categoryId)
+
+            assertNull(expenses.deleteCategory(8))
+            assertEquals(1, db.categoryDao().count())
+        } finally {
+            scope.cancel()
+            db.close()
+        }
+    }
+
+    @Test
+    fun restoringADefaultDrawerKeepsRecordsInPlace() = runBlocking {
+        val db = open()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            seed(db)
+            db.categoryDao().insert(
+                CategoryEntity(
+                    id = 8,
+                    name = "Other",
+                    emoji = "🫙",
+                    paletteIndex = 7,
+                    budgetMinor = 100_000,
+                    sortOrder = 1,
+                    isCustom = false,
+                ),
+            )
+            val expenses = ExpenseRepository(db, RewardRepository(db, scope), UndoRepository(db))
+            val saved = expenses.save(
+                id = 0,
+                amountMinor = 1_000,
+                categoryId = 1,
+                note = "stays in Other",
+                epochDay = 20_000,
+            )
+
+            assertEquals("Other", expenses.deleteCategory(1))
+            assertEquals(8L, expenses.byId(saved.id)?.categoryId)
+
+            val restored = expenses.restoreDefaultDrawers()
+            assertEquals(7, restored.size)
+            assertEquals("Food", restored.first())
+            val food = db.categoryDao().byId(1)
+            assertNotNull(food)
+            assertEquals(900_000L, food!!.budgetMinor)
+            assertEquals(8L, expenses.byId(saved.id)?.categoryId)
+            assertTrue(expenses.restoreDefaultDrawers().isEmpty())
+            assertEquals(8, db.categoryDao().count())
         } finally {
             scope.cancel()
             db.close()

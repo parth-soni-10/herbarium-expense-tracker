@@ -7,6 +7,17 @@ import com.herbarium.app.data.prefs.VoiceTone
 import com.herbarium.app.domain.MascotMood
 
 /**
+ * Puts the user's name in front of the final stop, so the line reads as Maomao speaking to them:
+ * "Shall we, Parth?" A line that already holds the name is left alone.
+ */
+fun addressedTo(line: String, name: String): String {
+    if (line.isBlank() || name.isBlank() || line.contains(name)) return line
+    val end = line.takeLastWhile { it in ".?!" }
+    val body = line.dropLast(end.length)
+    return "$body, $name$end"
+}
+
+/**
  * The mascot's voice. Lines live in res/values/praise.xml so they can be edited (or translated)
  * without touching code. Selection is deterministic per seed, which keeps the speech bubble
  * stable across recompositions and process-death restores.

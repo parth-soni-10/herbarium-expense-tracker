@@ -42,18 +42,21 @@ sealed interface ScribbleEvent {
 
 class ScribbleViewModel(private val container: AppContainer) : ViewModel() {
 
-    private val textState = MutableStateFlow("")
+    private data class Draft(val text: String = "", val chosenCategoryId: Long? = null)
+
+    private val draft = MutableStateFlow(Draft())
     private val saving = MutableStateFlow(false)
     private val _events = MutableSharedFlow<ScribbleEvent>(extraBufferCapacity = 4)
     val events: SharedFlow<ScribbleEvent> = _events
 
     val state: StateFlow<ScribbleUiState> = combine(
-        textState,
+        draft,
         container.expenseRepository.categories,
         container.accountsRepository.accounts,
         container.settingsRepository.settings,
         saving,
-    ) { text, categories, accounts, settings, isSaving ->
+    ) { draft, categories, accounts, settings, isSaving ->
+        val text = draft.text
         val availableAccounts = accounts.filter { !it.isArchived }
         val parsed = if (text.isBlank()) {
             ParsedEntry()
@@ -61,7 +64,8 @@ class ScribbleViewModel(private val container: AppContainer) : ViewModel() {
             QuickEntryParser.parse(text, categories, availableAccounts, settings.currency)
         }
         val withDefaults = parsed.copy(
-            categoryId = parsed.categoryId
+            categoryId = draft.chosenCategoryId
+                ?: parsed.categoryId
                 ?: categories.firstOrNull { it.id == settings.lastCategoryId }?.id
                 ?: categories.firstOrNull()?.id,
             accountId = parsed.accountId
@@ -80,7 +84,10 @@ class ScribbleViewModel(private val container: AppContainer) : ViewModel() {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScribbleUiState())
 
-    fun setText(value: String) = textState.update { value.take(300) }
+    /** The text updates the preview, but a drawer picked by hand stays picked. */
+    fun setText(value: String) = draft.update { it.copy(text = value.take(300)) }
+
+    fun chooseCategory(categoryId: Long) = draft.update { it.copy(chosenCategoryId = categoryId) }
 
     fun save() {
         val current = state.value

@@ -43,7 +43,7 @@ import com.herbarium.app.domain.BudgetJar
 import com.herbarium.app.domain.ExpenseUi
 import com.herbarium.app.domain.MascotMood
 import com.herbarium.app.ui.art.HerbGarden
-import com.herbarium.app.ui.art.MascotLian
+import com.herbarium.app.ui.art.MascotMaomao
 import com.herbarium.app.ui.art.MedicineJar
 import com.herbarium.app.ui.charts.DonutChart
 import com.herbarium.app.ui.charts.DonutSlice
@@ -52,6 +52,7 @@ import com.herbarium.app.ui.common.EmptyBlock
 import com.herbarium.app.ui.common.PointsPill
 import com.herbarium.app.ui.common.SectionTitle
 import com.herbarium.app.ui.common.StatPill
+import com.herbarium.app.ui.common.StatPillRow
 import com.herbarium.app.ui.common.paletteColor
 import com.herbarium.app.ui.components.Badge
 import com.herbarium.app.ui.components.BadgeVariant
@@ -105,9 +106,11 @@ fun HomeScreen(
                         color = colors.mutedForeground,
                     )
                     Text(
-                        text = "ledger-keeper",
+                        text = state.settings.userName,
                         style = MaterialTheme.typography.headlineMedium,
                         color = colors.foreground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = Dates.format(today, "EEEE, d MMMM"),
@@ -198,7 +201,11 @@ fun HomeScreen(
                         )
                     }
                     Badge(
-                        text = if (state.streak == 0) "seed" else "${state.streak} days",
+                        text = when (state.streak) {
+                            0 -> "seed"
+                            1 -> "1 day"
+                            else -> "${state.streak} days"
+                        },
                         emoji = "🌱",
                         variant = BadgeVariant.Default,
                     )
@@ -273,7 +280,7 @@ private fun MascotCard(state: HomeUiState, onClick: () -> Unit) {
                 color = colors.mutedForeground,
             )
         }
-        MascotLian(
+        MascotMaomao(
             mood = state.mood,
             size = 118.dp,
             modifier = Modifier.padding(start = 6.dp),
@@ -328,7 +335,7 @@ private fun QuickLogCard(
                         .background(tint.copy(alpha = if (colors.isDark) 0.16f else 0.12f))
                         .border(1.dp, tint.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
                         .clickable { onAdd(category.id) }
-                        .padding(vertical = 8.dp),
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -416,11 +423,13 @@ private fun BudgetHero(state: HomeUiState, onClick: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         Progress(fraction = fraction, color = accent)
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatPill("🫧", "${Money.formatShort(state.safeToSpendMinor, state.settings.currency)} safe today")
-            StatPill("🍶", "${Money.formatShort(remainingMinor, state.settings.currency)} left")
-            StatPill("📓", "${stats.entries} entries")
-        }
+        StatPillRow(
+            listOf(
+                "🫧" to "${Money.formatShort(state.safeToSpendMinor, state.settings.currency)} safe today",
+                "🍶" to "${Money.formatShort(remainingMinor, state.settings.currency)} left",
+                "📓" to if (stats.entries == 1) "1 entry" else "${stats.entries} entries",
+            ),
+        )
     }
 }
 
@@ -445,7 +454,8 @@ private fun ChartsCard(state: HomeUiState, onSeeHistory: () -> Unit) {
                 modifier = Modifier.size(138.dp),
                 contentDescription = "Spending this month, " +
                     Money.format(state.month.spentMinor, state.settings.currency) +
-                    " across ${state.spends.size} drawers",
+                    " across " +
+                    if (state.spends.size == 1) "1 drawer" else "${state.spends.size} drawers",
                 center = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
@@ -486,10 +496,11 @@ private fun ChartsCard(state: HomeUiState, onSeeHistory: () -> Unit) {
                                 text = spend.category.name,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .padding(start = 7.dp),
+                                    .padding(start = 7.dp, end = 6.dp),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.foreground,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = "${(spend.share * 100).toInt()}%",
@@ -607,7 +618,7 @@ private fun RecentRow(expense: ExpenseUi, currency: com.herbarium.app.util.Curre
         Column(
             Modifier
                 .weight(1f)
-                .padding(start = 10.dp),
+                .padding(start = 10.dp, end = 10.dp),
         ) {
             Text(
                 text = expense.categoryName + if (expense.note.isNotBlank()) " · ${expense.note}" else "",

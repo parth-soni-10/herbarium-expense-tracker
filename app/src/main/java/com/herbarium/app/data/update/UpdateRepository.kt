@@ -290,7 +290,7 @@ class UpdateRepository(
                     downloading = false,
                     installing = false,
                     progress = 0f,
-                    notice = "The download did not match this release, so it was removed.",
+                    notice = "This update does not match your app, so it was removed. Nothing was installed and your ledger is unchanged.",
                 )
             }
             return
@@ -307,7 +307,7 @@ class UpdateRepository(
                     notice = if (needsPermission) {
                         "Android needs permission to install the update. Allow it, then tap Update now again."
                     } else {
-                        "Android could not start the install. Try again."
+                        "Android could not start the install. Your ledger is safe. Try again."
                     },
                 )
             }

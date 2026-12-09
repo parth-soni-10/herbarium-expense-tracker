@@ -34,7 +34,7 @@ import com.herbarium.app.data.update.UpdatePolicy
 import com.herbarium.app.data.update.UpdateState
 import com.herbarium.app.di.AppContainer
 import com.herbarium.app.domain.MascotMood
-import com.herbarium.app.ui.art.MascotLian
+import com.herbarium.app.ui.art.MascotMaomao
 import com.herbarium.app.ui.components.Badge
 import com.herbarium.app.ui.components.BadgeVariant
 import com.herbarium.app.ui.components.ButtonSize
@@ -112,7 +112,7 @@ internal fun UpdateGateContent(
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.mutedForeground,
             )
-            MascotLian(mood = MascotMood.WORRIED, size = 132.dp)
+            MascotMaomao(mood = MascotMood.WORRIED, size = 132.dp)
             Text(
                 text = "The week is up",
                 style = MaterialTheme.typography.headlineSmall,

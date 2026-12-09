@@ -17,6 +17,7 @@ import com.herbarium.app.domain.MonthStats
 import com.herbarium.app.domain.Planning
 import com.herbarium.app.domain.toUi
 import com.herbarium.app.util.Dates
+import com.herbarium.app.util.addressedTo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -113,7 +114,10 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             quickCategories = quick,
             topCategory = spends.firstOrNull(),
             mood = mood,
-            speech = container.voice.forMood(mood, streak, seed, settings.voiceTone),
+            speech = addressedTo(
+                container.voice.forMood(mood, streak, seed, settings.voiceTone),
+                settings.userName,
+            ),
             todayHasEntry = todayHasEntry,
             safeToSpendMinor = Planning.safeToSpend(periodBudget - periodSpent, window),
             periodLabel = window.label,

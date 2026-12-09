@@ -18,12 +18,14 @@ import com.herbarium.app.domain.TrackerSnapshot
 import com.herbarium.app.domain.toDomain
 import com.herbarium.app.util.Dates
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -42,6 +44,7 @@ data class RewardsUiState(
     val customChallenges: List<CustomChallengeProgress> = emptyList(),
     val categories: List<com.herbarium.app.domain.Category> = emptyList(),
     val loading: Boolean = true,
+    val claimableCount: Int = 0,
 )
 
 @Immutable
@@ -104,7 +107,7 @@ class RewardsViewModel(private val container: AppContainer) : ViewModel() {
         val customProgress = custom.map {
             CustomChallenges.progress(it.toDomain(), expenses, today, claims)
         }
-        return RewardsUiState(
+        val ui = RewardsUiState(
             points = points,
             streak = streak,
             garden = Insights.garden(streak, today),
@@ -118,6 +121,7 @@ class RewardsViewModel(private val container: AppContainer) : ViewModel() {
             categories = categories,
             loading = false,
         )
+        return ui.copy(claimableCount = claimablesOf(ui).size)
     }
 
     fun addCustomChallenge(
@@ -152,22 +156,7 @@ class RewardsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun claimCustom(progress: CustomChallengeProgress) {
-        if (!progress.claimable) return
-        viewModelScope.launch {
-            val awarded = container.rewardRepository.claim(
-                id = "custom-${progress.challenge.id}",
-                points = progress.challenge.reward,
-                reason = "challenge:custom",
-            )
-            if (awarded) {
-                _events.emit(
-                    RewardsEvent(
-                        container.voice.reward(progress.challenge.id.hashCode()),
-                        progress.challenge.reward,
-                    ),
-                )
-            }
-        }
+        if (progress.claimable) award(customReward(progress), progress.challenge.id.hashCode())
     }
 
     fun deleteCustom(progress: CustomChallengeProgress) {
@@ -177,30 +166,74 @@ class RewardsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun claimAchievement(achievement: Achievement) {
-        if (!achievement.claimable) return
+        if (achievement.claimable) award(achievementReward(achievement), achievement.id.hashCode())
+    }
+
+    fun claimChallenge(challenge: Challenge) {
+        if (challenge.claimable) award(challengeReward(challenge), challenge.id.hashCode())
+    }
+
+    fun claimAll() {
+        if (claimingAll) return
+        val start = state.value
+        if (claimablesOf(start).isEmpty()) return
+        claimingAll = true
         viewModelScope.launch {
-            val awarded = container.rewardRepository.claim(
-                id = achievement.id,
-                points = achievement.reward,
-                reason = "achievement:${achievement.id}",
-            )
-            if (awarded) {
-                _events.emit(RewardsEvent(container.voice.reward(achievement.id.hashCode()), achievement.reward))
+            try {
+                var total = 0
+                var count = 0
+                val done = HashSet<String>()
+                // Awarding points can finish a badge, so look again on the fresh state.
+                repeat(3) {
+                    val pending = claimablesOf(state.value).filter { it.id !in done }
+                    if (pending.isEmpty()) return@repeat
+                    for (reward in pending) {
+                        if (container.rewardRepository.claim(reward.id, reward.points, reward.reason)) {
+                            total += reward.points
+                            count++
+                            done += reward.id
+                        }
+                    }
+                    if (count == 0) return@repeat
+                    val target = start.points + total
+                    withTimeoutOrNull(1_500) { state.first { it.points >= target } }
+                }
+                if (total > 0) {
+                    val what = if (count == 1) "1 reward tucked away." else "$count rewards tucked away."
+                    _events.emit(RewardsEvent(what, total))
+                }
+            } finally {
+                claimingAll = false
             }
         }
     }
 
-    fun claimChallenge(challenge: Challenge) {
-        if (!challenge.claimable) return
+    private fun award(reward: ClaimableReward, voiceSeed: Int) {
         viewModelScope.launch {
-            val awarded = container.rewardRepository.claim(
-                id = challenge.id,
-                points = challenge.reward,
-                reason = "challenge:${challenge.id}",
-            )
-            if (awarded) {
-                _events.emit(RewardsEvent(container.voice.reward(challenge.id.hashCode()), challenge.reward))
+            if (container.rewardRepository.claim(reward.id, reward.points, reward.reason)) {
+                _events.emit(RewardsEvent(container.voice.reward(voiceSeed), reward.points))
             }
         }
     }
+
+    private var claimingAll = false
+}
+
+private data class ClaimableReward(val id: String, val points: Int, val reason: String)
+
+private fun challengeReward(challenge: Challenge) =
+    ClaimableReward(challenge.id, challenge.reward, "challenge:${challenge.id}")
+
+private fun achievementReward(achievement: Achievement) =
+    ClaimableReward(achievement.id, achievement.reward, "achievement:${achievement.id}")
+
+private fun customReward(progress: CustomChallengeProgress) =
+    ClaimableReward("custom-${progress.challenge.id}", progress.challenge.reward, "challenge:custom")
+
+private fun claimablesOf(state: RewardsUiState): List<ClaimableReward> = buildList {
+    listOfNotNull(state.weekly, state.monthly)
+        .filter { it.claimable }
+        .forEach { add(challengeReward(it)) }
+    state.customChallenges.filter { it.claimable }.forEach { add(customReward(it)) }
+    state.achievements.filter { it.claimable }.forEach { add(achievementReward(it)) }
 }

@@ -11,8 +11,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,13 +46,17 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.herbarium.app.BuildConfig
+import com.herbarium.app.data.prefs.DEFAULT_USER_NAME
 import com.herbarium.app.data.prefs.ThemeMode
 import com.herbarium.app.data.prefs.VoiceTone
+import com.herbarium.app.data.prefs.capUserName
 import com.herbarium.app.di.AppContainer
 import com.herbarium.app.domain.BudgetPeriod
+import com.herbarium.app.domain.Category
 import com.herbarium.app.domain.CollectibleKind
 import com.herbarium.app.domain.RewardCatalog
 import com.herbarium.app.ui.common.HerbTopBar
+import com.herbarium.app.ui.common.isTightWidth
 import com.herbarium.app.ui.screens.update.UpdatePanel
 import com.herbarium.app.ui.components.Badge
 import com.herbarium.app.ui.components.BadgeVariant
@@ -67,6 +74,7 @@ import com.herbarium.app.ui.components.LocalToaster
 import com.herbarium.app.ui.components.Select
 import com.herbarium.app.ui.components.Separator
 import com.herbarium.app.ui.components.StickerChip
+import com.herbarium.app.ui.security.BiometricUnlock
 import com.herbarium.app.ui.theme.herb
 import com.herbarium.app.ui.vm.SettingsEvent
 import com.herbarium.app.ui.vm.SettingsViewModel
@@ -95,6 +103,7 @@ fun SettingsScreen(
     var pendingEnableReminder by remember { mutableStateOf(false) }
     var pendingEnableBills by remember { mutableStateOf(false) }
     var mascotOpen by remember { mutableStateOf(false) }
+    var nameOpen by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -166,8 +175,17 @@ fun SettingsScreen(
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 122.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            item(key = "you") {
+                SettingsSection(title = "You") {
+                    SettingsActionRow(
+                        title = "Your name",
+                        subtitle = settings.userName,
+                    ) { nameOpen = true }
+                }
+            }
+
             item(key = "mascot") {
-                SettingsSection(title = "Lian") {
+                SettingsSection(title = "Maomao") {
                     SettingsActionRow(
                         title = "Name, voice & outfit",
                         subtitle = "${settings.mascotName} · ${settings.voiceTone.name.lowercase()} · ${
@@ -189,27 +207,17 @@ fun SettingsScreen(
                         .split(',')
                         .mapNotNull { it.toLongOrNull() }
                         .toHashSet()
-                    state.categories.chunked(3).forEach { row ->
-                        Row(
-                            modifier = Modifier.padding(vertical = 3.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            row.forEach { category ->
-                                StickerChip(
-                                    text = category.name,
-                                    selected = category.id in pinned,
-                                    onClick = { vm.togglePinnedCategory(category.id) },
-                                    emoji = category.emoji,
-                                )
-                            }
-                        }
-                    }
+                    PinChips(
+                        categories = state.categories,
+                        pinned = pinned,
+                        onToggle = vm::togglePinnedCategory,
+                    )
                 }
             }
 
             item(key = "appearance") {
                 SettingsSection(title = "Appearance") {
-                    SettingsRow(title = "Theme", subtitle = "System follows your phone") {
+                    SettingsRow(title = "Theme", subtitle = "Light, dark, or your phone's pick") {
                         Select(
                             items = ThemeMode.entries,
                             selected = settings.themeMode,
@@ -328,6 +336,22 @@ fun SettingsScreen(
                         Separator(Modifier.padding(vertical = 8.dp))
                         SettingsActionRow("Change PIN") { pinMode = PinMode.CHANGE }
                         SettingsActionRow("Lock now") { vm.lockNow() }
+                        Separator(Modifier.padding(vertical = 8.dp))
+                        val fingerprintReady = BiometricUnlock.isAvailable(context)
+                        SettingsRow(
+                            title = "Fingerprint unlock",
+                            subtitle = if (fingerprintReady) {
+                                "A touch opens the apothecary instead of the PIN."
+                            } else {
+                                "Set up a fingerprint in your phone settings first."
+                            },
+                        ) {
+                            HerbSwitch(
+                                checked = settings.biometricEnabled && fingerprintReady,
+                                enabled = fingerprintReady,
+                                onCheckedChange = { vm.setBiometricEnabled(it) },
+                            )
+                        }
                     }
                 }
             }
@@ -336,7 +360,7 @@ fun SettingsScreen(
                 SettingsSection(title = "Reminders") {
                     SettingsRow(
                         title = "Daily nudge",
-                        subtitle = "A gentle note from Lian, at your hour",
+                        subtitle = "A gentle note from Maomao, at your hour",
                     ) {
                         HerbSwitch(
                             checked = settings.remindersEnabled,
@@ -413,6 +437,12 @@ fun SettingsScreen(
 
             item(key = "data") {
                 SettingsSection(title = "Data") {
+                    Text(
+                        "Everything stays on this phone. Automatic cloud backup is off, so export a file before you change phones.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.mutedForeground,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
                     SettingsActionRow(
                         title = "Export backup",
                         subtitle = "Versioned JSON of every drawer, bill and treasure",
@@ -443,7 +473,11 @@ fun SettingsScreen(
                     Separator(Modifier.padding(vertical = 8.dp))
                     SettingsActionRow(
                         title = "Reset everything",
-                        subtitle = "${state.expenseCount} entries · budgets · points",
+                        subtitle = if (state.expenseCount == 1) {
+                            "1 entry · budgets · points"
+                        } else {
+                            "${state.expenseCount} entries · budgets · points"
+                        },
                         destructive = true,
                     ) { confirmReset = true }
                 }
@@ -476,7 +510,7 @@ fun SettingsScreen(
                             color = colors.mutedForeground,
                         )
                         Text(
-                            text = "Lian and every treasure are original vector art, drawn live with Compose Canvas.",
+                            text = "Maomao and every treasure are drawn live with Compose Canvas, not copied from any show.",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.mutedForeground,
                         )
@@ -531,11 +565,22 @@ fun SettingsScreen(
             },
         ) {
             Text(
-                text = "All entries, budgets, points and treasures will return to their first-day state. Currency, PIN and reminders stay.",
+                text = "All entries, budgets, points and treasures will return to their first-day state. Currency, PIN, your name and reminders stay.",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.mutedForeground,
             )
         }
+    }
+
+    if (nameOpen) {
+        NameDialog(
+            current = settings.userName,
+            onDismiss = { nameOpen = false },
+            onSave = { name ->
+                vm.setUserName(name)
+                nameOpen = false
+            },
+        )
     }
 
     if (mascotOpen) {
@@ -547,6 +592,25 @@ fun SettingsScreen(
                 vm.setMascot(name, tone, outfit)
                 mascotOpen = false
             },
+        )
+    }
+}
+
+@Composable
+private fun NameDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by remember { mutableStateOf(current) }
+    HerbDialog(
+        title = "What should we call you?",
+        onDismiss = onDismiss,
+        confirmText = "Save",
+        onConfirm = { onSave(name) },
+    ) {
+        Label("Your name")
+        Input(value = name, onValueChange = { name = capUserName(it) }, placeholder = DEFAULT_USER_NAME)
+        Text(
+            "This greets you on the home page. The ledger stays on your device.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -568,13 +632,13 @@ private fun MascotDialog(
             .forEach { add(it.id to it.name) }
     }
     HerbDialog(
-        title = "Lian's little mirror",
+        title = "Maomao's little mirror",
         onDismiss = onDismiss,
         confirmText = "Save",
         onConfirm = { onSave(name, tone, outfit) },
     ) {
         Label("Name")
-        Input(value = name, onValueChange = { name = it.take(24) }, placeholder = "Lian")
+        Input(value = name, onValueChange = { name = it.take(24) }, placeholder = "Maomao")
         Label("Voice")
         Select(
             items = VoiceTone.entries,
@@ -599,6 +663,29 @@ private fun MascotDialog(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PinChips(
+    categories: List<Category>,
+    pinned: Set<Long>,
+    onToggle: (Long) -> Unit,
+) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        categories.forEach { category ->
+            StickerChip(
+                text = category.name,
+                selected = category.id in pinned,
+                onClick = { onToggle(category.id) },
+                emoji = category.emoji,
+            )
+        }
+    }
+}
+
 @Composable
 private fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column {
@@ -618,27 +705,50 @@ private fun SettingsRow(
     subtitle: String? = null,
     trailing: @Composable () -> Unit,
 ) {
-    Row(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f).padding(end = 10.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = herb.foreground,
-            )
-            if (subtitle != null) {
+        if (isTightWidth(maxWidth, base = 280.dp)) {
+            // A narrow card puts the control under the words instead of squeezing both.
+            Column(Modifier.fillMaxWidth()) {
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = herb.mutedForeground,
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = herb.foreground,
                 )
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = herb.mutedForeground,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    trailing()
+                }
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = herb.foreground,
+                    )
+                    if (subtitle != null) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = herb.mutedForeground,
+                        )
+                    }
+                }
+                trailing()
             }
         }
-        trailing()
     }
 }
 

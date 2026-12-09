@@ -2,10 +2,9 @@
 
 ## App code and original artwork
 
-The source in this repository and the original Canvas artwork (Lian the mascot, the medicine
+The source in this repository and the original Canvas artwork (Maomao the mascot, the medicine
 jars, the herb garden, collectibles, charts, petals and icons) were created for this project.
-No assets from "The Apothecary Diaries" or any other work are included. The theme is only a
-mood reference.
+The mascot is fan art drawn in code; no official artwork, screenshots or voices are used.
 
 ## Fonts
 

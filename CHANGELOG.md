@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.4.0
+
+- Fingerprint unlock next to the PIN: turn it on in Settings → Security, then a touch opens the
+  app. The PIN stays as the fallback, and the row explains what to do when no fingerprint is
+  enrolled.
+- Set your name in Settings → You. It shows on Home and Maomao says it in her greetings.
+- A deleted default drawer comes back with one tap from the budget page; its old entries stay
+  where the delete moved them.
+- Scribble keeps the drawer you pick when you type the note.
+- The mascot is named Maomao everywhere (older text called her Lian).
+- Android automatic backup is off. The ledger stays on the phone until you export a JSON or CSV
+  file yourself.
+- A push to `main` without the release key now fails the build, so nobody is offered an APK that
+  cannot install over the app they already have.
+- New baseline profile for a faster start.
+
 ## 1.2.1
 
 - **Critical upgrade fix:** a v1 → v2 migration seeded accounts with v3-only columns, so
