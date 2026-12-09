@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -44,12 +45,14 @@ import androidx.compose.ui.unit.dp
 import com.herbarium.app.data.prefs.UserSettings
 import com.herbarium.app.di.AppContainer
 import com.herbarium.app.domain.MascotMood
-import com.herbarium.app.ui.art.MascotLian
+import com.herbarium.app.ui.art.MascotMaomao
 import com.herbarium.app.ui.components.ButtonSize
 import com.herbarium.app.ui.components.Chevron
 import com.herbarium.app.ui.components.ChevronDirection
 import com.herbarium.app.ui.components.HerbButton
+import com.herbarium.app.ui.security.BiometricUnlock
 import com.herbarium.app.ui.theme.herb
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -65,6 +68,11 @@ fun LockScreen(
     var pin by remember { mutableStateOf("") }
     var errorTick by remember { mutableIntStateOf(0) }
     var checking by remember { mutableStateOf(false) }
+    var fingerprintBusy by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val biometricReady = remember(settings.biometricEnabled) {
+        settings.biometricEnabled && BiometricUnlock.isAvailable(context)
+    }
     val shake = remember { Animatable(0f) }
 
     LaunchedEffect(errorTick) {
@@ -92,6 +100,28 @@ fun LockScreen(
                 errorTick += 1
             }
         }
+    }
+
+    fun unlockWithFingerprint() {
+        if (fingerprintBusy) return
+        fingerprintBusy = true
+        val shown = BiometricUnlock.prompt(
+            context = context,
+            onSuccess = {
+                fingerprintBusy = false
+                container.sessionUnlocked.value = true
+                onUnlocked()
+            },
+            onDismissed = { fingerprintBusy = false },
+        )
+        if (!shown) fingerprintBusy = false
+    }
+
+    // Offer the sensor as soon as the lock screen appears, then leave the PIN as the fallback.
+    LaunchedEffect(biometricReady) {
+        if (!biometricReady) return@LaunchedEffect
+        delay(350)
+        unlockWithFingerprint()
     }
 
     Box(
@@ -134,7 +164,7 @@ fun LockScreen(
                         center = center,
                     )
                 }
-                MascotLian(
+                MascotMaomao(
                     mood = if (errorTick > 0) MascotMood.WORRIED else MascotMood.SLEEPY,
                     size = 140.dp,
                 )
@@ -215,6 +245,20 @@ fun LockScreen(
                     size = ButtonSize.Lg,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (biometricReady) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = if (fingerprintBusy) "Waiting for your finger…" else "👆  Use fingerprint",
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(enabled = !fingerprintBusy) { unlockWithFingerprint() }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.primary,
+                        textAlign = TextAlign.Center,
+                    )
+                }
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = "Forgot your PIN? Clearing the app's data will reset it, and the herbs will be missed.",

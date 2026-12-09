@@ -20,6 +20,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,8 +58,11 @@ fun ScribbleScreen(
     val toaster = LocalToaster.current
     val colors = herb
 
-    LaunchedEffect(initialText) {
-        if (initialText.isNotBlank() && state.text.isBlank()) vm.setText(initialText)
+    // The field owns its text. Routing each keystroke through the parser flow made fast
+    // typing drop characters, because BasicTextField reset to a stale value.
+    var text by rememberSaveable { mutableStateOf(initialText) }
+    LaunchedEffect(Unit) {
+        if (text.isNotBlank()) vm.setText(text)
     }
     LaunchedEffect(Unit) {
         vm.events.collect { event ->
@@ -88,8 +94,11 @@ fun ScribbleScreen(
                 .padding(horizontal = 18.dp),
         ) {
             Textarea(
-                value = state.text,
-                onValueChange = vm::setText,
+                value = text,
+                onValueChange = {
+                    text = it
+                    vm.setText(it)
+                },
                 placeholder = "rent 850 aib   ·   coffee 3.20 cash   ·   salary 3200 revolut",
                 minHeight = 96.dp,
             )
@@ -149,7 +158,7 @@ fun ScribbleScreen(
                     Select(
                         items = state.categories,
                         selected = state.categories.firstOrNull { it.id == state.parsed.categoryId },
-                        onSelect = { /* parser preview only; saving can edit after */ },
+                        onSelect = { vm.chooseCategory(it.id) },
                         labelOf = { it.name },
                         leadingEmojiOf = { it.emoji },
                     )

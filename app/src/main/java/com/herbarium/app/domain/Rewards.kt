@@ -66,7 +66,7 @@ object RewardCatalog {
         Collectible("herb-mint", "Mint Sprig", CollectibleKind.HERB, 15, 0, "A tiny green hello — for your very first entries."),
         Collectible("lantern-paper", "Paper Lantern", CollectibleKind.LANTERN, 25, 0, "A warm glow for the evenings you check in."),
         Collectible("tea-clay", "Clay Tea Cup", CollectibleKind.TEA, 30, 0, "Steam curls up like a sleepy cat's tail."),
-        Collectible("outfit-satchel", "Herb Satchel", CollectibleKind.OUTFIT, 40, 0, "Lian's trusty satchel, smelling of rosemary."),
+        Collectible("outfit-satchel", "Herb Satchel", CollectibleKind.OUTFIT, 40, 0, "Maomao's trusty satchel, smelling of rosemary."),
         Collectible("herb-chamomile", "Chamomile", CollectibleKind.HERB, 45, 1, "Little suns for anxious afternoons."),
         Collectible("hair-peach", "Peach Blossom Pin", CollectibleKind.HAIRPIN, 60, 0, "A petal that never quite falls."),
         Collectible("tea-jasmine", "Jasmine Teapot", CollectibleKind.TEA, 70, 1, "The palace garden in a single pour."),

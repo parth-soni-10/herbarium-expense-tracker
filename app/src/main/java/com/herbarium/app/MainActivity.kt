@@ -2,19 +2,19 @@ package com.herbarium.app
 
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.fragment.app.FragmentActivity
 import com.herbarium.app.ui.HerbariumRoot
 import com.herbarium.app.util.FrameRate
 
 const val EXTRA_OPEN = "com.herbarium.app.OPEN"
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private var startRoute by mutableStateOf("home")
     private var sharedText by mutableStateOf("")

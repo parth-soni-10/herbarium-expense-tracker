@@ -3,9 +3,13 @@ package com.herbarium.app.ui.screens.accounts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,6 +44,7 @@ import com.herbarium.app.domain.AccountKind
 import com.herbarium.app.ui.common.EmptyBlock
 import com.herbarium.app.ui.common.HerbTopBar
 import com.herbarium.app.ui.common.SectionTitle
+import com.herbarium.app.ui.common.isTightWidth
 import com.herbarium.app.ui.components.ButtonSize
 import com.herbarium.app.ui.components.ButtonVariant
 import com.herbarium.app.ui.components.HerbButton
@@ -335,50 +340,85 @@ private fun AccountRow(
 ) {
     val colors = herb
     HerbCard(onClick = onEdit, contentPadding = 14.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.primary.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(accountEmoji(balance), style = MaterialTheme.typography.bodyLarge)
-            }
-            Spacer(Modifier.width(11.dp))
-            Column(Modifier.weight(1f)) {
-                Text(balance.account.name, style = MaterialTheme.typography.titleSmall, color = colors.foreground)
-                Text(
-                    accountKindLabel(balance.account.kind),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.mutedForeground,
-                )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    Money.format(balance.balanceMinor, currency),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (balance.balanceMinor < 0) colors.accent else colors.foreground,
-                )
-                if (balance.projectedMinor != 0L) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val narrow = isTightWidth(maxWidth, base = 280.dp)
+            val who: @Composable RowScope.() -> Unit = {
+                Box(
+                    Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.primary.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(accountEmoji(balance), style = MaterialTheme.typography.bodyLarge)
+                }
+                Spacer(Modifier.width(11.dp))
+                Column(Modifier.weight(1f).padding(end = 6.dp)) {
                     Text(
-                        "→ ${Money.formatShort(balance.balanceMinor + balance.projectedMinor, currency)} in 30d",
-                        style = MaterialTheme.typography.labelSmall,
+                        balance.account.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.foreground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        accountKindLabel(balance.account.kind),
+                        style = MaterialTheme.typography.bodySmall,
                         color = colors.mutedForeground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            Spacer(Modifier.width(8.dp))
-            HerbButton(
-                text = "Fix",
-                onClick = onAdjust,
-                size = ButtonSize.Sm,
-                variant = ButtonVariant.Ghost,
-            )
+            val amount: @Composable () -> Unit = {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        Money.format(balance.balanceMinor, currency),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (balance.balanceMinor < 0) colors.accent else colors.foreground,
+                    )
+                    if (balance.projectedMinor != 0L) {
+                        Text(
+                            "→ ${Money.formatShort(balance.balanceMinor + balance.projectedMinor, currency)} in 30d",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.mutedForeground,
+                        )
+                    }
+                }
+            }
+            val fix: @Composable () -> Unit = {
+                HerbButton(
+                    text = "Fix",
+                    onClick = onAdjust,
+                    size = ButtonSize.Sm,
+                    variant = ButtonVariant.Ghost,
+                )
+            }
+            if (narrow) {
+                // Narrow cards put the balance on its own line, so the name stays whole.
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        who()
+                        fix()
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+                        amount()
+                    }
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    who()
+                    amount()
+                    Spacer(Modifier.width(8.dp))
+                    fix()
+                }
+            }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GiftCardRow(
     balance: AccountBalance,
@@ -401,9 +441,16 @@ private fun GiftCardRow(
                 Text("🎁", style = MaterialTheme.typography.bodyLarge)
             }
             Spacer(Modifier.width(11.dp))
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).padding(end = 6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(balance.account.name, style = MaterialTheme.typography.titleSmall, color = colors.foreground)
+                    Text(
+                        balance.account.name,
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.foreground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     if (balance.account.last4.length == 4) {
                         Spacer(Modifier.width(6.dp))
                         Text(
@@ -441,11 +488,12 @@ private fun GiftCardRow(
             }
             Spacer(Modifier.width(6.dp))
         }
-        Row(
+        FlowRow(
             Modifier
                 .fillMaxWidth()
                 .padding(top = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             HerbButton("Top up", onTopUp, size = ButtonSize.Sm, variant = ButtonVariant.Secondary)
             HerbButton("Adjust", onAdjust, size = ButtonSize.Sm, variant = ButtonVariant.Ghost)

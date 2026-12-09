@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -41,6 +42,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.herbarium.app.di.AppContainer
 import com.herbarium.app.domain.ExpenseUi
 import com.herbarium.app.ui.common.EmptyBlock
+import com.herbarium.app.ui.common.isTightWidth
 import com.herbarium.app.ui.common.HerbTopBar
 import com.herbarium.app.ui.common.paletteColor
 import com.herbarium.app.ui.components.HerbButton
@@ -86,7 +88,12 @@ fun HistoryScreen(
     ) {
         HerbTopBar(
             title = "The ledger",
-            subtitle = if (state.loading) "Leafing through…" else "${state.count} entries · ${Money.format(state.totalMinor, state.currency)}",
+            subtitle = if (state.loading) {
+                "Leafing through…"
+            } else {
+                val entries = if (state.count == 1) "1 entry" else "${state.count} entries"
+                "$entries · ${Money.format(state.totalMinor, state.currency)}"
+            },
             actions = {
                 HerbButton(
                     text = "New",
@@ -116,32 +123,49 @@ fun HistoryScreen(
         )
 
         Spacer(Modifier.height(10.dp))
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val options = remember(state.months) {
                 listOf(MonthOption(0L, "All time")) + state.months
             }
-            Select(
-                items = options,
-                selected = options.firstOrNull { it.start == state.monthFilter } ?: options.first(),
-                onSelect = { vm.setMonth(it.start) },
-                labelOf = { it.label },
-                modifier = Modifier.weight(1f),
-                placeholder = "All time",
-            )
-            Select(
-                items = state.accounts,
-                selected = state.accounts.firstOrNull { it.id == state.accountFilter } ?: state.accounts.firstOrNull(),
-                onSelect = { vm.setAccount(it.id) },
-                labelOf = { it.label },
-                modifier = Modifier.weight(1f),
-                placeholder = "All accounts",
-            )
+            val monthSelect: @Composable (Modifier) -> Unit = { modifier ->
+                Select(
+                    items = options,
+                    selected = options.firstOrNull { it.start == state.monthFilter } ?: options.first(),
+                    onSelect = { vm.setMonth(it.start) },
+                    labelOf = { it.label },
+                    modifier = modifier,
+                    placeholder = "All time",
+                )
+            }
+            val accountSelect: @Composable (Modifier) -> Unit = { modifier ->
+                Select(
+                    items = state.accounts,
+                    selected = state.accounts.firstOrNull { it.id == state.accountFilter } ?: state.accounts.firstOrNull(),
+                    onSelect = { vm.setAccount(it.id) },
+                    labelOf = { it.label },
+                    modifier = modifier,
+                    placeholder = "All accounts",
+                )
+            }
+            if (isTightWidth(maxWidth, base = 280.dp)) {
+                // Narrow screens stack the two pickers so neither label is cut.
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    monthSelect(Modifier.fillMaxWidth())
+                    accountSelect(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    monthSelect(Modifier.weight(1f))
+                    accountSelect(Modifier.weight(1f))
+                }
+            }
         }
 
         Spacer(Modifier.height(10.dp))
@@ -305,59 +329,93 @@ private fun DayGroupCard(
             }
         }
         Spacer(Modifier.height(4.dp))
-        group.items.forEachIndexed { index, expense ->
-            if (index > 0) Separator(Modifier.padding(vertical = 6.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable { onEdit(expense.id) }
-                    .padding(vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val tight = isTightWidth(maxWidth, base = 280.dp)
+            Column {
+            group.items.forEachIndexed { index, expense ->
+                if (index > 0) Separator(Modifier.padding(vertical = 6.dp))
+                Row(
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(paletteColor(expense.paletteIndex).copy(alpha = if (colors.isDark) 0.24f else 0.16f)),
-                    contentAlignment = Alignment.Center,
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onEdit(expense.id) }
+                        .padding(vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(expense.emoji, style = MaterialTheme.typography.bodyMedium)
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(paletteColor(expense.paletteIndex).copy(alpha = if (colors.isDark) 0.24f else 0.16f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(expense.emoji, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (tight) {
+                        // Small screens keep the note wide by tucking the amount under it.
+                        Column(Modifier.weight(1f).padding(horizontal = 9.dp)) {
+                            Text(
+                                text = expense.note.ifBlank { expense.categoryName },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.foreground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "${expense.categoryName} · ${Dates.formatTime(expense.createdAt)}",
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.mutedForeground,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = Money.format(expense.amountMinor, currency),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.foreground,
+                                )
+                            }
+                        }
+                    } else {
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .padding(horizontal = 9.dp),
+                        ) {
+                            Text(
+                                text = expense.note.ifBlank { expense.categoryName },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.foreground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "${expense.categoryName} · ${Dates.formatTime(expense.createdAt)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.mutedForeground,
+                                maxLines = 1,
+                            )
+                        }
+                        Text(
+                            text = Money.format(expense.amountMinor, currency),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.foreground,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .clickable { onDelete(expense) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CrossGlyph(color = colors.mutedForeground)
+                    }
                 }
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .padding(horizontal = 9.dp),
-                ) {
-                    Text(
-                        text = expense.note.ifBlank { expense.categoryName },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.foreground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = "${expense.categoryName} · ${Dates.formatTime(expense.createdAt)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.mutedForeground,
-                        maxLines = 1,
-                    )
-                }
-                Text(
-                    text = Money.format(expense.amountMinor, currency),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = colors.foreground,
-                )
-                Box(
-                    modifier = Modifier
-                        .padding(start = 8.dp)
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .clickable { onDelete(expense) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CrossGlyph(color = colors.mutedForeground)
-                }
+            }
             }
         }
     }

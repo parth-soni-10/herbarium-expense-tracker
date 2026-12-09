@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.herbarium.app.data.prefs.ThemeMode
 import com.herbarium.app.data.prefs.UserSettings
 import com.herbarium.app.data.prefs.VoiceTone
+import com.herbarium.app.data.prefs.normalizeUserName
 import com.herbarium.app.di.AppContainer
 import com.herbarium.app.domain.BudgetPeriod
 import com.herbarium.app.domain.Category
@@ -82,10 +83,18 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { container.settingsRepository.setHaptics(enabled) }
     }
 
+    fun setUserName(name: String) {
+        val clean = normalizeUserName(name)
+        viewModelScope.launch {
+            container.settingsRepository.setUserName(clean)
+            _events.emit(SettingsEvent.Message("Hello, $clean.", "🌿"))
+        }
+    }
+
     fun setMascot(name: String, tone: VoiceTone, outfit: String) {
         viewModelScope.launch {
             container.settingsRepository.setMascot(name, tone, outfit)
-            _events.emit(SettingsEvent.Message("Lian has a new look. Hello, $name.", "🌿"))
+            _events.emit(SettingsEvent.Message("Maomao has a new look. Hello, $name.", "🌿"))
         }
     }
 
@@ -214,6 +223,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                     false
                 } else {
                     container.settingsRepository.clearPin()
+                    container.settingsRepository.setBiometricEnabled(false)
                     true
                 }
             }
@@ -228,6 +238,22 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun lockNow() {
         container.sessionUnlocked.value = false
+    }
+
+    fun setBiometricEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            container.settingsRepository.setBiometricEnabled(enabled)
+            _events.emit(
+                SettingsEvent.Message(
+                    if (enabled) {
+                        "Fingerprint is on. A touch opens the door."
+                    } else {
+                        "Fingerprint is off. The PIN still opens the door."
+                    },
+                    if (enabled) "👆" else "🔢",
+                ),
+            )
+        }
     }
 
     fun export(resolver: ContentResolver, uri: Uri) {

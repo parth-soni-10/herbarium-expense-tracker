@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.herbarium.app.domain.DEFAULT_DRAWERS
 
 @Database(
     entities = [
@@ -205,18 +206,17 @@ internal val MIGRATION_2_3 = object : Migration(2, 3) {
  */
 private object SeedCallback : RoomDatabase.Callback() {
     override fun onCreate(db: SupportSQLiteDatabase) {
-        val sql = """
+        val values = DEFAULT_DRAWERS.joinToString(",\n") { drawer ->
+            val name = drawer.name.replace("'", "''")
+            "(${drawer.id}, '$name', '${drawer.emoji}', ${drawer.paletteIndex}, " +
+                "${drawer.budgetMinor}, ${drawer.sortOrder}, 0)"
+        }
+        db.execSQL(
+            """
             INSERT OR IGNORE INTO categories (id, name, emoji, paletteIndex, budgetMinor, sortOrder, isCustom) VALUES
-            (1, 'Food',      '🍜', 0, 900000, 0, 0),
-            (2, 'Transport', '🚌', 1, 250000, 1, 0),
-            (3, 'Shopping',  '🛍️', 2, 300000, 2, 0),
-            (4, 'Bills',     '🧾', 3, 450000, 3, 0),
-            (5, 'Fun',       '🎠', 4, 200000, 4, 0),
-            (6, 'Health',    '🌿', 5, 150000, 5, 0),
-            (7, 'Savings',   '🏮', 6, 500000, 6, 0),
-            (8, 'Other',     '🫙', 7, 100000, 7, 0)
-        """.trimIndent()
-        db.execSQL(sql)
+            $values
+            """.trimIndent(),
+        )
         db.execSQL(accountSeedSql())
     }
 }

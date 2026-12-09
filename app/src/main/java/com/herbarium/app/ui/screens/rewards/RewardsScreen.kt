@@ -48,10 +48,11 @@ import com.herbarium.app.domain.CustomChallengeProgress
 import com.herbarium.app.domain.MascotMood
 import com.herbarium.app.ui.art.CollectibleArt
 import com.herbarium.app.ui.art.HerbGarden
-import com.herbarium.app.ui.art.MascotLian
+import com.herbarium.app.ui.art.MascotMaomao
 import com.herbarium.app.ui.common.HerbTopBar
 import com.herbarium.app.ui.common.PointsPill
 import com.herbarium.app.ui.common.StatPill
+import com.herbarium.app.ui.common.StatPillRow
 import com.herbarium.app.ui.components.Badge
 import com.herbarium.app.ui.components.BadgeVariant
 import com.herbarium.app.ui.components.ButtonSize
@@ -111,6 +112,20 @@ fun RewardsScreen(container: AppContainer) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "hero") { PointsHero(state) }
+            if (state.claimableCount > 0) {
+                item(key = "claim-all") {
+                    HerbButton(
+                        text = if (state.claimableCount == 1) {
+                            "Claim 1 reward"
+                        } else {
+                            "Claim all ${state.claimableCount} rewards"
+                        },
+                        onClick = { vm.claimAll() },
+                        modifier = Modifier.fillMaxWidth(),
+                        leadingEmoji = "✨",
+                    )
+                }
+            }
             item(key = "garden") {
                 HerbCard(contentPadding = 16.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -121,17 +136,21 @@ fun RewardsScreen(container: AppContainer) {
                                 color = colors.foreground,
                             )
                             Text(
-                                text = if (state.streak == 0) {
-                                    "One tiny entry plants the first seed."
-                                } else {
-                                    "${state.streak} days tended in a row."
+                                text = when (state.streak) {
+                                    0 -> "One tiny entry plants the first seed."
+                                    1 -> "1 day tended in a row."
+                                    else -> "${state.streak} days tended in a row."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.mutedForeground,
                             )
                         }
                         Badge(
-                            text = state.streak.takeIf { it > 0 }?.let { "$it days" } ?: "seed",
+                            text = when (state.streak) {
+                                0 -> "seed"
+                                1 -> "1 day"
+                                else -> "${state.streak} days"
+                            },
                             emoji = "🌱",
                         )
                     }
@@ -493,7 +512,7 @@ private fun PointsHero(state: RewardsUiState) {
                     color = colors.mutedForeground,
                 )
             }
-            MascotLian(
+            MascotMaomao(
                 mood = if (state.streak >= 3 || state.points >= 100) MascotMood.PROUD else MascotMood.HAPPY,
                 size = 96.dp,
             )
@@ -507,11 +526,17 @@ private fun PointsHero(state: RewardsUiState) {
             )
         }
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatPill("🔥", "${state.streak}-day streak")
-            StatPill("🎁", "${state.unlockedCount} treasures")
-            StatPill("🏅", "${state.achievements.count { it.claimed }} badges")
-        }
+        StatPillRow(
+            listOf(
+                "🔥" to "${state.streak}-day streak",
+                "🎁" to if (state.unlockedCount == 1) "1 treasure" else "${state.unlockedCount} treasures",
+                "🏅" to if (state.achievements.count { it.claimed } == 1) {
+                    "1 badge"
+                } else {
+                    "${state.achievements.count { it.claimed }} badges"
+                },
+            ),
+        )
     }
 }
 

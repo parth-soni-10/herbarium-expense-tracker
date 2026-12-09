@@ -28,7 +28,8 @@ privacy policy.
 - Income entries and paydays, kept out of spending totals but included in account balances.
 - Eight default drawers (Food, Transport, Shopping, Bills, Fun, Health, Savings, Other) plus
   any custom drawers you add, with pinned drawers on Home and a persistent undo row after
-  edits, deletes, bill payments and skips.
+  edits, deletes, bill payments and skips. A deleted default drawer comes back with one tap;
+  its old entries stay where the delete moved them.
 
 **Budgets as medicine jars**
 - A monthly budget per drawer, drawn as a jar that fills and drains with a spring.
@@ -54,7 +55,7 @@ privacy policy.
   rewards and a petal/sparkle celebration.
 - Make your own quests: log a number of entries, keep no-spend days, or stay under a category
   cap, weekly or monthly.
-- Lian, the chibi apothecary, reacts to every action with 70 encouraging lines stored in
+- Maomao, the chibi apothecary, reacts to every action with 70 encouraging lines stored in
   `res/values/praise.xml`. Her mood (happy, proud, worried, sleepy) follows the budget, and
   her name, voice tone and unlocked outfit are yours to set.
 
@@ -78,7 +79,7 @@ privacy policy.
 - Currency selector (10 currencies) applied to ledgers and account balances; light mode,
   "night lantern" dark mode, or follow the phone's system setting.
 - Optional PIN lock (PBKDF2-hashed, never leaves the device).
-- Optional daily reminder in Lian's voice. AlarmManager fires it at the chosen minute (exact when Android grants the permission, battery-friendly otherwise) and re-arms after reboot or a clock change.
+- Optional daily reminder in Maomao's voice. AlarmManager fires it at the chosen minute (exact when Android grants the permission, battery-friendly otherwise) and re-arms after reboot or a clock change.
 - Optional sample month in Settings for looking around; reset everything from the same place.
 - Stable updates from GitHub: the app compares the release version code with the installed
   app's version code on open, writes a Lantern note
@@ -86,14 +87,18 @@ privacy policy.
   passes without installing, the app locks until the update is installed. Downloaded APKs live
   in the app cache and are deleted after a successful install. In-app installs require every
   release to be signed with the same key as the installed app: set `KEYSTORE_BASE64`,
-  `STORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` in the repository secrets, or CI falls back
-  to a fresh debug key per run and Android rejects the update.
+  `STORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` in the repository secrets. A push to `main`
+  without the key fails the build and publishes nothing, so nobody is offered an APK that cannot
+  install over the app they already have. An update installs in place: the ledger, budgets,
+  points, treasures and settings stay, and the app rejects any download that is not signed with
+  its own key.
 
 **Privacy**
 - No analytics, ads, Firebase or accounts. Herbarium contacts GitHub only to check for a new
   stable build and to download it when you ask. Everything else is Room + DataStore on the
-  device. Backups follow Android's standard cloud-backup rules for the database and DataStore
-  only. See [PRIVACY.md](PRIVACY.md).
+  device. Herbarium turns Android's automatic backup off, so the ledger stays on the phone
+  unless you export a backup yourself; delete any backup an older build made in your phone's
+  backup settings. See [PRIVACY.md](PRIVACY.md).
 
 ## Tech stack
 
@@ -232,15 +237,16 @@ flows.
 
 ```bash
 # Generate a fresh baseline + startup profile on a connected device/emulator
-./gradlew :app:generateBaselineProfile
+./gradlew :app:generateReleaseBaselineProfile
 
 # Cold start and frame timing
 ./gradlew :macrobenchmark:connectedBenchmarkAndroidTest
 ```
 
-The app also ships the generated baseline + startup profiles (2 MB of human-readable rules,
-compiled to a 7.4 KB `assets/dexopt/baseline.prof`). Generated profile sources live in
-`app/src/release/generated/baselineProfiles/` so CI builds are deterministic.
+The app also ships the generated baseline + startup profiles (5.2 MB of human-readable rules,
+compiled to a 6.8 KB `assets/dexopt/baseline.prof`). Generated profile sources live in
+`app/src/release/generated/baselineProfiles/` so CI builds are deterministic; regenerate them
+with the task above rather than editing them by hand.
 
 ### Build stages
 
@@ -297,8 +303,8 @@ in this repository are original Canvas drawings created for this project.
 - **Recurring**: schedules are local rows. Paying writes an expense through the same repository
   as manual entry (points, budget and balance all update) and moves `nextEpochDay` past the paid
   date. Bill reminders run daily at 09:00 and only notify when something is due within 3 days.
-- The theme is *inspired* by the cosy apothecary mood of "The Apothecary Diaries"; no assets,
-  characters or names from that work are used. Lian is an original character.
+- The theme is *inspired* by the cosy apothecary mood of "The Apothecary Diaries"; the
+  mascot is fan art drawn from scratch in code; no official artwork is used.
 - Fonts: Fredoka and Nunito, SIL Open Font License. Sources and subsetting instructions in
   `assets-src/fonts/README.md`; licence texts in `assets-src/fonts/OFL-*.txt`.
 - See `LICENSES.md` for third-party notices.

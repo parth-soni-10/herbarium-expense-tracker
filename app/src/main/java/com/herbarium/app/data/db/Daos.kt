@@ -70,8 +70,8 @@ interface CategoryDao {
     @Update
     suspend fun update(category: CategoryEntity)
 
-    @Query("DELETE FROM categories WHERE id = :id AND isCustom = 1")
-    suspend fun deleteCustom(id: Long)
+    @Query("DELETE FROM categories WHERE id = :id")
+    suspend fun delete(id: Long)
 
     @Query("UPDATE expenses SET categoryId = :toId WHERE categoryId = :fromId")
     suspend fun moveExpenses(fromId: Long, toId: Long)
@@ -217,6 +217,9 @@ interface RecurringDao {
     @Query("SELECT * FROM recurring_payments ORDER BY nextEpochDay ASC, id ASC")
     fun observeAll(): Flow<List<RecurringEntity>>
 
+    @Query("UPDATE recurring_payments SET categoryId = :toId WHERE categoryId = :fromId")
+    suspend fun moveCategory(fromId: Long, toId: Long)
+
     @Query("SELECT * FROM recurring_payments ORDER BY nextEpochDay ASC, id ASC")
     suspend fun all(): List<RecurringEntity>
 
@@ -288,6 +291,9 @@ interface NotificationDao {
 interface ChallengeDao {
     @Query("SELECT * FROM custom_challenges ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<CustomChallengeEntity>>
+
+    @Query("UPDATE custom_challenges SET categoryId = :toId WHERE categoryId = :fromId")
+    suspend fun moveCategory(fromId: Long, toId: Long)
 
     @Query("SELECT * FROM custom_challenges ORDER BY createdAt DESC")
     suspend fun all(): List<CustomChallengeEntity>

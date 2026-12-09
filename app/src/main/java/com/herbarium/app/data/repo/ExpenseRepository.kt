@@ -1,12 +1,15 @@
 package com.herbarium.app.data.repo
 
 import androidx.room.withTransaction
+import com.herbarium.app.data.db.CategoryEntity
 import com.herbarium.app.data.db.ExpenseEntity
 import com.herbarium.app.data.db.ExpenseSplitEntity
 import com.herbarium.app.data.db.HerbariumDatabase
 import com.herbarium.app.domain.Category
+import com.herbarium.app.domain.missingDefaultDrawers
 import com.herbarium.app.domain.Expense
 import com.herbarium.app.domain.ExpenseSplit
+import com.herbarium.app.domain.newHomeFor
 import com.herbarium.app.domain.toDomain
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -164,10 +167,45 @@ class ExpenseRepository(
         )
     }
 
-    suspend fun deleteCategory(categoryId: Long) = withContext(Dispatchers.IO) {
+    /**
+     * Puts back any of the eight default drawers that are gone. Records do not move:
+     * whatever was tucked elsewhere after a delete stays there.
+     */
+    suspend fun restoreDefaultDrawers(): List<String> = withContext(Dispatchers.IO) {
         db.withTransaction {
-            categoryDao.moveExpenses(categoryId, 8L)
-            categoryDao.deleteCustom(categoryId)
+            val missing = missingDefaultDrawers(categoryDao.all().mapTo(HashSet()) { it.id })
+            if (missing.isEmpty()) return@withTransaction emptyList()
+            categoryDao.insertAllIgnore(
+                missing.map { drawer ->
+                    CategoryEntity(
+                        id = drawer.id,
+                        name = drawer.name,
+                        emoji = drawer.emoji,
+                        paletteIndex = drawer.paletteIndex,
+                        budgetMinor = drawer.budgetMinor,
+                        sortOrder = drawer.sortOrder,
+                        isCustom = false,
+                    )
+                },
+            )
+            missing.map { it.name }
+        }
+    }
+
+    /**
+     * Removes any drawer and moves everything that pointed at it to another one.
+     * Returns the name of that new home, or null when it is the only drawer left.
+     */
+    suspend fun deleteCategory(categoryId: Long): String? = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            val all = categoryDao.all().map { it.toDomain() }
+            if (all.size <= 1) return@withTransaction null
+            val target = newHomeFor(all, categoryId) ?: return@withTransaction null
+            categoryDao.moveExpenses(categoryId, target.id)
+            db.recurringDao().moveCategory(categoryId, target.id)
+            db.challengeDao().moveCategory(categoryId, target.id)
+            categoryDao.delete(categoryId)
+            target.name
         }
     }
 

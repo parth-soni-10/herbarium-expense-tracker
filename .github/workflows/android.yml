@@ -56,12 +56,16 @@ jobs:
             } > keystore.properties
           fi
 
-      - name: Warn when the release key is absent
+      - name: Require the release key on main
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::warning::KEYSTORE_BASE64 is not set. The stable APK uses a per-run debug key, so in-app updates cannot install over this build."
+            if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF" = "refs/heads/main" ]; then
+              echo "::error::KEYSTORE_BASE64 is missing. A build with a different key cannot install over the app people already have, so nothing is published. Restore the key, then push again."
+              exit 1
+            fi
+            echo "::warning::KEYSTORE_BASE64 is not set. This build uses a debug key. Never publish it, because it cannot update an installed app."
           fi
 
       - name: Build debug, release APK and AAB
