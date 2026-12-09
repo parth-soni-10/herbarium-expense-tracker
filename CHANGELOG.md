@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.1
+
+- **Fixed the in-app update.** Android hands the install confirmation back to the app, and the
+  app did not open it, so the download finished and nothing else happened. The app now opens
+  Android's "Do you want to update this app?" screen, finishes the install and deletes the
+  downloaded file. Users on 1.4.0 must install this build once from the release page; in-app
+  updates work from 1.4.1 onward.
+
 ## 1.4.0
 
 - Fingerprint unlock next to the PIN: turn it on in Settings → Security, then a touch opens the

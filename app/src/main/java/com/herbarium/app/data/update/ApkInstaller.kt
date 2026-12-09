@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
+import androidx.core.content.IntentCompat
 import java.io.File
 import java.io.FileInputStream
 
@@ -54,6 +55,16 @@ object ApkInstaller {
 class UpdateInstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            // Android hands the confirmation screen back to the app. Without this the
+            // session waits forever and no dialog ever appears.
+            val confirm = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
+            if (confirm != null) {
+                confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(confirm) }
+            }
+            return
+        }
         if (status != PackageInstaller.STATUS_SUCCESS) return
         val path = intent.getStringExtra(ApkInstaller.EXTRA_APK_PATH) ?: return
         val updatesDir = File(context.cacheDir, "updates").canonicalFile
