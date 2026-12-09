@@ -2,6 +2,7 @@ package com.herbarium.app.data.update
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -28,6 +29,29 @@ class UpdatePolicyTest {
               "size": 1807288,
               "updated_at": "2026-12-08T13:32:06Z",
               "browser_download_url": "https://github.com/parth-soni-10/herbarium-expense-tracker/releases/download/stable-latest/herbarium-stable.apk"
+            },
+            {
+              "id": 850600767,
+              "name": "version.json",
+              "size": 20,
+              "updated_at": "2026-12-08T13:32:09Z",
+              "browser_download_url": "https://github.com/parth-soni-10/herbarium-expense-tracker/releases/download/stable-latest/version.json"
+            }
+          ]
+        }
+    """.trimIndent()
+
+    private val apkOnlyJson = """
+        {
+          "id": 1,
+          "html_url": "https://github.com/parth-soni-10/herbarium-expense-tracker/releases/tag/stable-latest",
+          "updated_at": "2026-12-08T13:32:08Z",
+          "assets": [
+            {
+              "name": "herbarium-stable.apk",
+              "size": 1807288,
+              "updated_at": "2026-12-08T13:32:06Z",
+              "browser_download_url": "https://github.com/parth-soni-10/herbarium-expense-tracker/releases/download/stable-latest/herbarium-stable.apk"
             }
           ]
         }
@@ -35,11 +59,23 @@ class UpdatePolicyTest {
 
     private val releasedAt = requireNotNull(ReleaseJson.parseIso("2026-12-08T13:32:06Z"))
 
+    private fun candidate(body: String = releaseJson): ReleaseCandidate =
+        (ReleaseJson.parseCandidate(body) as ParsedRelease.Found).candidate
+
     @Test
-    fun newerAssetMeansAnUpdate() {
-        assertTrue(UpdatePolicy.isNewer(releasedAt, releasedAt - 1))
-        assertFalse(UpdatePolicy.isNewer(releasedAt, releasedAt))
-        assertFalse(UpdatePolicy.isNewer(releasedAt, releasedAt + day))
+    fun higherVersionCodeMeansAnUpdate() {
+        assertTrue(UpdatePolicy.isNewer(5L, 4L))
+        assertFalse(UpdatePolicy.isNewer(4L, 4L))
+        assertFalse(UpdatePolicy.isNewer(3L, 4L))
+    }
+
+    @Test
+    fun installAfterAReleaseStillGetsThePrompt() {
+        // Only version codes decide this. No upload time or install time is used.
+        assertTrue(
+            ReleaseJson.check(candidate(), versionCode = 5L, installedVersionCode = 4L)
+                is ReleaseCheck.Available,
+        )
     }
 
     @Test
@@ -61,30 +97,41 @@ class UpdatePolicyTest {
     }
 
     @Test
-    fun parsesTheStableApkAsset() {
-        val check = ReleaseJson.parse(releaseJson, releasedAt - day)
-        assertTrue(check is ReleaseCheck.Available)
-        val release = (check as ReleaseCheck.Available).release
-        assertEquals(1_807_288L, release.apkSize)
-        assertTrue(release.apkUrl.endsWith("/herbarium-stable.apk"))
-        assertEquals(releasedAt, release.publishedAt)
+    fun parsesTheStableApkAndVersionAssets() {
+        val candidate = candidate()
+        assertEquals(1_807_288L, candidate.apkSize)
+        assertTrue(candidate.apkUrl.endsWith("/herbarium-stable.apk"))
+        assertTrue(candidate.versionUrl.endsWith("/version.json"))
+        assertEquals(releasedAt, candidate.publishedAt)
         assertEquals(
             "https://github.com/parth-soni-10/herbarium-expense-tracker/releases/tag/stable-latest",
-            release.pageUrl,
+            candidate.pageUrl,
         )
-        assertTrue(release.key.startsWith("gh-472454923-"))
+
+        val release = (
+            ReleaseJson.check(candidate, versionCode = 5L, installedVersionCode = 4L)
+                as ReleaseCheck.Available
+            ).release
+        assertEquals(5L, release.versionCode)
+        assertEquals("gh-472454923-5", release.key)
     }
 
     @Test
     fun currentBuildHasNoUpdate() {
-        assertTrue(ReleaseJson.parse(releaseJson, releasedAt) is ReleaseCheck.Current)
-        assertTrue(ReleaseJson.parse(releaseJson, releasedAt + day) is ReleaseCheck.Current)
+        val candidate = candidate()
+        assertTrue(ReleaseJson.check(candidate, 4L, 4L) is ReleaseCheck.Current)
+        assertTrue(ReleaseJson.check(candidate, 3L, 4L) is ReleaseCheck.Current)
     }
 
     @Test
     fun rejectsAReleaseWithoutTheApk() {
         val noAssets = """{"id":1,"updated_at":"2026-12-08T13:32:08Z","assets":[]}"""
-        assertTrue(ReleaseJson.parse(noAssets, 0L) is ReleaseCheck.Failed)
+        assertTrue(ReleaseJson.parseCandidate(noAssets) is ParsedRelease.Failed)
+    }
+
+    @Test
+    fun releaseWithoutTheVersionFileHasNoVersion() {
+        assertTrue(ReleaseJson.parseCandidate(apkOnlyJson) is ParsedRelease.NoVersion)
     }
 
     @Test
@@ -101,12 +148,19 @@ class UpdatePolicyTest {
               }]
             }
         """.trimIndent()
-        assertTrue(ReleaseJson.parse(unsafe, 0L) is ReleaseCheck.Failed)
+        assertTrue(ReleaseJson.parseCandidate(unsafe) is ParsedRelease.Failed)
+    }
+
+    @Test
+    fun readsVersionCodeMetadata() {
+        assertEquals(7L, ReleaseJson.parseVersionCode("""{"versionCode":7}"""))
+        assertNull(ReleaseJson.parseVersionCode("""{"versionCode":0}"""))
+        assertNull(ReleaseJson.parseVersionCode("not json"))
     }
 
     @Test
     fun cachedReleaseRoundTripsThroughJson() {
-        val check = ReleaseJson.parse(releaseJson, releasedAt - day) as ReleaseCheck.Available
+        val check = ReleaseJson.check(candidate(), 5L, 4L) as ReleaseCheck.Available
         assertEquals(check.release, ReleaseInfo.fromJson(check.release.toJson()))
     }
 }

@@ -10,9 +10,9 @@ Herbarium is a local-first expense tracker.
   no analytics, ads, tracking SDKs, Firebase or crash reporting.
 - Entries, budgets, balances, points and settings live in a local Room database and
   Preferences DataStore on the device.
-- An update check compares the GitHub release time with the installed app's update time. The
-  first launch that sees a new build stores its time and clears its "new build" state only
-  after the installed app is newer than the release.
+- An update check compares the release's version code with the installed app's version code.
+  The first launch that sees a newer version stores the time it first saw it and clears its
+  "new build" state after the installed version code is at least the release version code.
 - Update checks store the last check time and a flag that the in-app note was written. This
   state lives in a separate Preferences DataStore on the device.
 - A downloaded APK is kept in the app's private cache. It is deleted after a successful

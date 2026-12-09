@@ -80,7 +80,8 @@ privacy policy.
 - Optional PIN lock (PBKDF2-hashed, never leaves the device).
 - Optional daily reminder in Lian's voice. AlarmManager fires it at the chosen minute (exact when Android grants the permission, battery-friendly otherwise) and re-arms after reboot or a clock change.
 - Optional sample month in Settings for looking around; reset everything from the same place.
-- Stable updates from GitHub: the app checks the public release on open, writes a Lantern note
+- Stable updates from GitHub: the app compares the release version code with the installed
+  app's version code on open, writes a Lantern note
   when a new build appears, and offers a one-tap download in Settings → App update. If a week
   passes without installing, the app locks until the update is installed. Downloaded APKs live
   in the app cache and are deleted after a successful install. In-app installs require every
@@ -135,7 +136,8 @@ macrobenchmark/   cold-start and frame-timing benchmarks
 
 - **`main` is the stable product.** Every push to `main` runs the Android workflow, builds the
   debug + signed release APK and AAB, and updates the `stable-latest` GitHub Release with
-  `herbarium-stable.apk` and `herbarium-stable.aab`.
+  `herbarium-stable.apk`, `herbarium-stable.aab` and `version.json` (the release version code).
+  Bump `versionCode` for each stable release; the app prompts only for a higher code.
 - **`develop` is the working branch** (and holds the archived parallel draft in `attic/`).
   Feature work lands there first.
 - `main` is protected: pull requests are required, the `build` check must pass, force pushes

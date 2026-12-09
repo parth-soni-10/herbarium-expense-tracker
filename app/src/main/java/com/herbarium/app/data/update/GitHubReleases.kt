@@ -7,12 +7,13 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * The only network request in Herbarium: ask the public GitHub release endpoint for the
- * stable build. No account, no token and no ledger data leaves the device.
+ * The only network flow in Herbarium: ask the public GitHub release endpoint for the
+ * stable build and read its small version file. No account, no token and no ledger
+ * data leaves the device.
  */
 class GitHubReleases(private val apiUrl: String = UpdatePolicy.API_URL) {
 
-    suspend fun check(installedAt: Long): ReleaseCheck = withContext(Dispatchers.IO) {
+    suspend fun check(installedVersionCode: Long): ReleaseCheck = withContext(Dispatchers.IO) {
         var connection: HttpURLConnection? = null
         try {
             connection = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
@@ -31,13 +32,61 @@ class GitHubReleases(private val apiUrl: String = UpdatePolicy.API_URL) {
                     val body = connection.inputStream
                         .bufferedReader(Charsets.UTF_8)
                         .use { it.readText() }
-                    ReleaseJson.parse(body, installedAt)
+                    when (val parsed = ReleaseJson.parseCandidate(body)) {
+                        is ParsedRelease.Failed -> ReleaseCheck.Failed(parsed.message)
+                        is ParsedRelease.NoVersion -> ReleaseCheck.Current
+                        is ParsedRelease.Found -> {
+                            val versionCode = fetchVersionCode(parsed.candidate.versionUrl)
+                            if (versionCode == null) {
+                                ReleaseCheck.Failed("The latest release has no version information.")
+                            } else {
+                                ReleaseJson.check(
+                                    parsed.candidate,
+                                    versionCode,
+                                    installedVersionCode,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         } catch (_: IOException) {
             ReleaseCheck.Failed("Could not reach GitHub. Check the connection.")
         } catch (_: Exception) {
             ReleaseCheck.Failed("Could not check for updates.")
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    /** Reads the version code from the small release asset. */
+    private fun fetchVersionCode(url: String): Long? {
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8_000
+                readTimeout = 8_000
+                requestMethod = "GET"
+                instanceFollowRedirects = true
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "Herbarium-Android")
+            }
+            if (connection.responseCode !in 200..299) return null
+            if (connection.contentLengthLong > 4_096L) return null
+            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                val buffer = CharArray(1_024)
+                val text = StringBuilder()
+                var total = 0
+                while (true) {
+                    val count = reader.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    if (total > 4_096) return null
+                    text.append(buffer, 0, count)
+                }
+                text.toString()
+            }
+            return ReleaseJson.parseVersionCode(body)
         } finally {
             connection?.disconnect()
         }

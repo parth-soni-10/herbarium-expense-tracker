@@ -9,6 +9,7 @@ import java.util.TimeZone
 /** A stable GitHub release that carries an installable APK. */
 data class ReleaseInfo(
     val key: String,
+    val versionCode: Long,
     val publishedAt: Long,
     val apkUrl: String,
     val apkSize: Long,
@@ -16,6 +17,7 @@ data class ReleaseInfo(
 ) {
     fun toJson(): String = JSONObject().apply {
         put("key", key)
+        put("versionCode", versionCode)
         put("publishedAt", publishedAt)
         put("apkUrl", apkUrl)
         put("apkSize", apkSize)
@@ -28,11 +30,13 @@ data class ReleaseInfo(
             return runCatching {
                 val json = JSONObject(raw)
                 val key = json.optString("key")
+                val versionCode = json.optLong("versionCode")
                 val publishedAt = json.optLong("publishedAt")
                 val apkUrl = json.optString("apkUrl")
                 val pageUrl = json.optString("pageUrl")
                 if (
                     key.isBlank() ||
+                    versionCode <= 0L ||
                     publishedAt <= 0L ||
                     !apkUrl.startsWith("https://") ||
                     !pageUrl.startsWith("https://")
@@ -41,6 +45,7 @@ data class ReleaseInfo(
                 } else {
                     ReleaseInfo(
                         key = key,
+                        versionCode = versionCode,
                         publishedAt = publishedAt,
                         apkUrl = apkUrl,
                         apkSize = json.optLong("apkSize").coerceAtLeast(0L),
@@ -82,6 +87,22 @@ sealed interface ReleaseCheck {
     data class Failed(val message: String) : ReleaseCheck
 }
 
+/** The release fields that are available before the small version file is read. */
+data class ReleaseCandidate(
+    val releaseId: Long,
+    val publishedAt: Long,
+    val apkUrl: String,
+    val apkSize: Long,
+    val pageUrl: String,
+    val versionUrl: String,
+)
+
+sealed interface ParsedRelease {
+    data class Found(val candidate: ReleaseCandidate) : ParsedRelease
+    data object NoVersion : ParsedRelease
+    data class Failed(val message: String) : ParsedRelease
+}
+
 object UpdatePolicy {
     /** One week from the first launch that saw a new release. */
     const val GRACE_MS = 7L * 24 * 60 * 60 * 1000
@@ -94,12 +115,14 @@ object UpdatePolicy {
     const val PAGE_URL =
         "https://github.com/parth-soni-10/herbarium-expense-tracker/releases/tag/stable-latest"
     const val APK_ASSET = "herbarium-stable.apk"
+    const val VERSION_ASSET = "version.json"
 
     /**
-     * The release asset is uploaded after the APK is built, so it is newer than the
-     * install time of that same build. A newer upload means a new build to install.
+     * A release is an update only when its version code is above the installed
+     * build's version code. Upload and install times do not matter.
      */
-    fun isNewer(publishedAt: Long, installedAt: Long): Boolean = publishedAt > installedAt
+    fun isNewer(releaseVersionCode: Long, installedVersionCode: Long): Boolean =
+        releaseVersionCode > installedVersionCode
 
     fun deadline(firstSeenAt: Long): Long = firstSeenAt + GRACE_MS
 
@@ -121,47 +144,85 @@ object UpdateFormat {
 /** Reads the small slice of the GitHub release payload the app needs. */
 object ReleaseJson {
 
-    fun parse(body: String, installedAt: Long): ReleaseCheck {
+    /**
+     * Finds the APK and the release's small [UpdatePolicy.VERSION_ASSET] file.
+     * A release without the version file is reported as [ParsedRelease.NoVersion],
+     * so older releases stay usable.
+     */
+    fun parseCandidate(body: String): ParsedRelease {
         val json = runCatching { JSONObject(body) }.getOrNull()
-            ?: return ReleaseCheck.Failed("GitHub sent a reply Herbarium did not understand.")
+            ?: return ParsedRelease.Failed("GitHub sent a reply Herbarium did not understand.")
 
         val assets = json.optJSONArray("assets")
-            ?: return ReleaseCheck.Failed("The latest release has no files yet.")
+            ?: return ParsedRelease.Failed("The latest release has no files yet.")
         var apk: JSONObject? = null
+        var version: JSONObject? = null
         for (index in 0 until assets.length()) {
             val asset = assets.optJSONObject(index) ?: continue
-            if (asset.optString("name") == UpdatePolicy.APK_ASSET) {
-                apk = asset
-                break
+            when (asset.optString("name")) {
+                UpdatePolicy.APK_ASSET -> apk = asset
+                UpdatePolicy.VERSION_ASSET -> version = asset
             }
         }
-        if (apk == null) return ReleaseCheck.Failed("The latest release has no APK yet.")
+        if (apk == null) return ParsedRelease.Failed("The latest release has no APK yet.")
 
         val apkUrl = apk.optString("browser_download_url")
         if (!apkUrl.startsWith("https://github.com/")) {
-            return ReleaseCheck.Failed("The update link did not come from GitHub.")
+            return ParsedRelease.Failed("The update link did not come from GitHub.")
         }
 
         val publishedAt = parseIso(apk.optString("updated_at"))
             ?: parseIso(json.optString("updated_at"))
-            ?: return ReleaseCheck.Failed("The release has no publish time.")
-        if (!UpdatePolicy.isNewer(publishedAt, installedAt)) return ReleaseCheck.Current
+            ?: return ParsedRelease.Failed("The release has no publish time.")
 
         val size = apk.optLong("size").coerceAtLeast(0L)
         if (size > UpdatePolicy.MAX_APK_BYTES) {
-            return ReleaseCheck.Failed("The update file looks too large.")
+            return ParsedRelease.Failed("The update file looks too large.")
         }
         val pageUrl = json.optString("html_url")
             .takeIf { it.startsWith("https://github.com/") }
             ?: UpdatePolicy.PAGE_URL
-        val releaseId = json.optLong("id")
-        return ReleaseCheck.Available(
-            ReleaseInfo(
-                key = "gh-$releaseId-$publishedAt",
+
+        if (version == null) return ParsedRelease.NoVersion
+        val versionUrl = version.optString("browser_download_url")
+        if (!versionUrl.startsWith("https://github.com/")) {
+            return ParsedRelease.Failed("The update version link did not come from GitHub.")
+        }
+
+        return ParsedRelease.Found(
+            ReleaseCandidate(
+                releaseId = json.optLong("id"),
                 publishedAt = publishedAt,
                 apkUrl = apkUrl,
                 apkSize = size,
                 pageUrl = pageUrl,
+                versionUrl = versionUrl,
+            ),
+        )
+    }
+
+    fun parseVersionCode(body: String): Long? = runCatching {
+        JSONObject(body).optLong("versionCode").takeIf { it > 0L }
+    }.getOrNull()
+
+    /** Builds the release only when its version code is above the installed app. */
+    fun check(
+        candidate: ReleaseCandidate,
+        versionCode: Long,
+        installedVersionCode: Long,
+    ): ReleaseCheck {
+        if (versionCode <= 0L) {
+            return ReleaseCheck.Failed("The latest release has no version information.")
+        }
+        if (!UpdatePolicy.isNewer(versionCode, installedVersionCode)) return ReleaseCheck.Current
+        return ReleaseCheck.Available(
+            ReleaseInfo(
+                key = "gh-${candidate.releaseId}-$versionCode",
+                versionCode = versionCode,
+                publishedAt = candidate.publishedAt,
+                apkUrl = candidate.apkUrl,
+                apkSize = candidate.apkSize,
+                pageUrl = candidate.pageUrl,
             ),
         )
     }

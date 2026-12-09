@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.herbarium.app.BuildConfig
 import com.herbarium.app.data.repo.NotificationRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -37,9 +38,9 @@ import java.security.MessageDigest
 /**
  * Owns the GitHub update check, the seven-day deadline and the download/install flow.
  *
- * The first launch that sees a new release writes the release and the first-seen time.
+ * The first launch that sees a newer release writes the release and the first-seen time.
  * The app stays usable for a week; after that [UpdateState.blocked] is true until the
- * installed build is newer than the release.
+ * installed app has the same or a higher version code than the release.
  */
 class UpdateRepository(
     context: Context,
@@ -116,11 +117,11 @@ class UpdateRepository(
         val snapshot = runCatching { prefs.read() }.getOrNull()
             ?: UpdatePrefs.Snapshot(null, 0L, null, 0L)
         val now = System.currentTimeMillis()
-        val installedAt = installedAt()
+        val installedVersionCode = BuildConfig.VERSION_CODE.toLong()
         var release = snapshot.release
         var firstSeen = snapshot.firstSeenAt
 
-        if (release != null && !UpdatePolicy.isNewer(release.publishedAt, installedAt)) {
+        if (release != null && !UpdatePolicy.isNewer(release.versionCode, installedVersionCode)) {
             release = null
             firstSeen = 0L
             runCatching { prefs.clearRelease() }
@@ -157,28 +158,13 @@ class UpdateRepository(
             }
 
             _state.update { it.copy(checking = true, notice = null, checkError = null) }
-            val installedAt = installedAt()
-            val result = client.check(installedAt)
+            val installedVersionCode = BuildConfig.VERSION_CODE.toLong()
+            val result = client.check(installedVersionCode)
             val checkedAt = System.currentTimeMillis()
 
             when (result) {
                 is ReleaseCheck.Available -> {
                     val release = result.release
-                    if (!UpdatePolicy.isNewer(release.publishedAt, installedAt)) {
-                        runCatching { prefs.clearRelease() }
-                        _state.update {
-                            it.copy(
-                                ready = true,
-                                checking = false,
-                                pending = null,
-                                blocked = false,
-                                checkError = null,
-                                lastCheckedAt = checkedAt,
-                            )
-                        }
-                        return
-                    }
-
                     val snapshot = runCatching { prefs.read() }.getOrNull()
                     val firstSeen = _state.value.pending
                         ?.takeIf { it.release.key == release.key }
@@ -278,7 +264,7 @@ class UpdateRepository(
         }
 
         val downloaded = try {
-            if (!apk.isFile || apk.length() != release.apkSize || !signatureMatches(apk)) {
+            if (!apk.isFile || apk.length() != release.apkSize || !apkMatches(apk, release)) {
                 apk.delete()
                 download(release, apk)
             }
@@ -297,14 +283,14 @@ class UpdateRepository(
             return
         }
 
-        if (!signatureMatches(downloaded)) {
+        if (!apkMatches(downloaded, release)) {
             downloaded.delete()
             _state.update {
                 it.copy(
                     downloading = false,
                     installing = false,
                     progress = 0f,
-                    notice = "The download was not signed for this app, so it was removed.",
+                    notice = "The download did not match this release, so it was removed.",
                 )
             }
             return
@@ -409,11 +395,18 @@ class UpdateRepository(
 
     private fun downloadDir(): File = File(context.cacheDir, "updates")
 
-    private fun signatureMatches(apk: File): Boolean = runCatching {
+    private fun apkMatches(apk: File, release: ReleaseInfo): Boolean = runCatching {
         val archive = context.packageManager
             .getPackageArchiveInfo(apk.absolutePath, signatureFlags)
             ?: return@runCatching false
         if (archive.packageName != context.packageName) return@runCatching false
+        val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            archive.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            archive.versionCode.toLong()
+        }
+        if (versionCode != release.versionCode) return@runCatching false
         val remote = archive.signatureDigests()
         val local = context.packageManager
             .getPackageInfo(context.packageName, signatureFlags)
