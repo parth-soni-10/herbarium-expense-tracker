@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -23,6 +24,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.herbarium.app.BuildConfig
 import com.herbarium.app.data.prefs.ThemeMode
@@ -35,17 +39,31 @@ import com.herbarium.app.ui.components.ToasterState
 import com.herbarium.app.ui.debug.FrameStatsOverlay
 import com.herbarium.app.ui.nav.MainNav
 import com.herbarium.app.ui.screens.lock.LockScreen
+import com.herbarium.app.ui.screens.update.UpdateRequiredScreen
 import com.herbarium.app.ui.theme.HerbariumTheme
 import com.herbarium.app.ui.theme.herb
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun HerbariumRoot(container: AppContainer) {
+fun HerbariumRoot(
+    container: AppContainer,
+    startDestination: String = "home",
+    sharedText: String = "",
+) {
     val context = LocalView.current.context
     val settings by container.settingsRepository.settings
         .collectAsStateWithLifecycle(initialValue = UserSettings())
     val unlocked by container.sessionUnlocked.collectAsStateWithLifecycle()
     val celebration by container.celebration.collectAsStateWithLifecycle()
+    val update by container.updateRepository.state.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) container.updateRepository.onResume()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val systemDark = isSystemInDarkTheme()
     val dark = when (settings.themeMode) {
         ThemeMode.SYSTEM -> systemDark
@@ -73,23 +91,34 @@ fun HerbariumRoot(container: AppContainer) {
                     .background(herb.background)
                     .semantics { testTagsAsResourceId = true },
             ) {
-                if (settings.pinEnabled && !unlocked) {
-                    LockScreen(container = container, settings = settings, onUnlocked = {})
-                } else {
-                    MainNav(container)
+                when {
+                    !update.ready -> Box(Modifier.fillMaxSize())
+                    update.blocked -> UpdateRequiredScreen(container = container, state = update)
+                    settings.pinEnabled && !unlocked ->
+                        LockScreen(container = container, settings = settings, onUnlocked = {})
+                    else -> MainNav(container, startDestination = startDestination, sharedText = sharedText)
                 }
-                ToastHost(
-                    state = toaster,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(bottom = 96.dp)
-                        .padding(horizontal = 18.dp),
-                )
-                CelebrationOverlay(
-                    trigger = activeCelebration,
-                    onFinished = { activeCelebration = 0 },
-                )
+                if (!update.blocked) {
+                    UndoHost(
+                        container = container,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(bottom = 84.dp),
+                    )
+                    ToastHost(
+                        state = toaster,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(bottom = 96.dp)
+                            .padding(horizontal = 18.dp),
+                    )
+                    CelebrationOverlay(
+                        trigger = activeCelebration,
+                        onFinished = { activeCelebration = 0 },
+                    )
+                }
                 if (BuildConfig.DEBUG) {
                     FrameStatsOverlay(modifier = Modifier.align(Alignment.TopStart))
                 }

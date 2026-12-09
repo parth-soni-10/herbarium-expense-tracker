@@ -14,8 +14,10 @@ import com.herbarium.app.domain.GardenDay
 import com.herbarium.app.domain.Insights
 import com.herbarium.app.domain.MascotMood
 import com.herbarium.app.domain.MonthStats
+import com.herbarium.app.domain.Planning
 import com.herbarium.app.domain.toUi
 import com.herbarium.app.util.Dates
+import com.herbarium.app.util.addressedTo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -41,6 +43,11 @@ data class HomeUiState(
     val mood: MascotMood = MascotMood.HAPPY,
     val speech: String = "",
     val todayHasEntry: Boolean = false,
+    val safeToSpendMinor: Long = 0L,
+    val periodLabel: String = "",
+    val periodBudgetMinor: Long = 0L,
+    val periodSpentMinor: Long = 0L,
+    val unreadNotifications: Int = 0,
 )
 
 class HomeViewModel(private val container: AppContainer) : ViewModel() {
@@ -50,8 +57,9 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         container.expenseRepository.categories,
         container.settingsRepository.settings,
         container.rewardRepository.points,
-    ) { expenses, categories, settings, points ->
-        build(expenses, categories, settings, points)
+        container.notificationRepository.unread,
+    ) { expenses, categories, settings, points, unread ->
+        build(expenses, categories, settings, points, unread)
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
@@ -61,8 +69,12 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         categories: List<Category>,
         settings: UserSettings,
         points: Int,
+        unread: Int,
     ): HomeUiState {
         val today = Dates.todayEpochDay()
+        val window = Planning.window(today, settings.budgetPeriod, settings.paydayDay)
+        val periodBudget = Planning.scaledBudget(categories.sumOf { it.budgetMinor }, window)
+        val periodSpent = Planning.spentInWindow(expenses, window)
         val month = Insights.monthStats(expenses, categories, today)
         val spends = Insights.byCategory(expenses, categories, Dates.monthStart(today), Dates.monthEndExclusive(today))
         val jars = Insights.jars(expenses, categories, Dates.monthStart(today), Dates.monthEndExclusive(today))
@@ -73,6 +85,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val byId = categories.associateBy { it.id }
         val recent = expenses.take(5).map { it.toUi(byId[it.categoryId]) }
         val quick = ArrayList<Category>(4)
+        val pinned = settings.pinnedCategoryIds.split(',').mapNotNull { it.toLongOrNull() }.toHashSet()
+        for (category in categories) {
+            if (quick.size >= 4) break
+            if (category.id in pinned) quick += category
+        }
         for (spend in spends) {
             if (quick.size >= 4) break
             if (quick.none { it.id == spend.category.id }) quick += spend.category
@@ -97,8 +114,16 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             quickCategories = quick,
             topCategory = spends.firstOrNull(),
             mood = mood,
-            speech = container.voice.forMood(mood, streak, seed),
+            speech = addressedTo(
+                container.voice.forMood(mood, streak, seed, settings.voiceTone),
+                settings.userName,
+            ),
             todayHasEntry = todayHasEntry,
+            safeToSpendMinor = Planning.safeToSpend(periodBudget - periodSpent, window),
+            periodLabel = window.label,
+            periodBudgetMinor = periodBudget,
+            periodSpentMinor = periodSpent,
+            unreadNotifications = unread,
         )
     }
 }

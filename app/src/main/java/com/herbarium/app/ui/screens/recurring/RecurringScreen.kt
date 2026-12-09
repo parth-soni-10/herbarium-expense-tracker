@@ -93,6 +93,7 @@ fun RecurringScreen(
     var editing by remember { mutableStateOf<Recurring?>(null) }
     var adding by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Recurring?>(null) }
+    var seeding by remember { mutableStateOf<com.herbarium.app.ui.vm.RecurringSuggestion?>(null) }
 
     Column(
         Modifier
@@ -147,6 +148,48 @@ fun RecurringScreen(
                 }
             }
 
+            if (state.suggestions.isNotEmpty()) {
+                item(key = "suggestions_title") {
+                    SectionTitle("Spotted a rhythm") {
+                        Text(
+                            "Tap to schedule",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.mutedForeground,
+                        )
+                    }
+                }
+                item(key = "suggestions") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        state.suggestions.forEach { suggestion ->
+                            HerbCard(contentPadding = 12.dp) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("🔁", style = MaterialTheme.typography.bodyLarge)
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            suggestion.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = colors.foreground,
+                                        )
+                                        Text(
+                                            "Seen ${suggestion.seen}× · ${Money.format(suggestion.amountMinor, state.currency)}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.mutedForeground,
+                                        )
+                                    }
+                                    HerbButton(
+                                        "Schedule",
+                                        onClick = { seeding = suggestion },
+                                        size = ButtonSize.Sm,
+                                        variant = ButtonVariant.Outline,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             if (state.rows.isEmpty()) {
                 item(key = "empty") {
                     EmptyBlock(
@@ -187,16 +230,18 @@ fun RecurringScreen(
         }
     }
 
-    if (adding || editing != null) {
+    if (adding || editing != null || seeding != null) {
         val item = editing
         RecurringEditor(
             item = item,
+            seed = seeding,
             categories = state.categories,
             accounts = state.accounts,
             currency = state.currency,
             onDismiss = {
                 adding = false
                 editing = null
+                seeding = null
             },
             onSave = { title, amount, categoryId, accountId, frequency, nextDay, note, createdAt ->
                 vm.save(
@@ -212,6 +257,7 @@ fun RecurringScreen(
                 )
                 adding = false
                 editing = null
+                seeding = null
             },
         )
     }
@@ -315,8 +361,19 @@ private fun RecurringRowCard(
             Spacer(Modifier.weight(1f))
             HerbButton("Paid", onPay, size = ButtonSize.Sm)
             HerbButton("Skip", onSkip, size = ButtonSize.Sm, variant = ButtonVariant.Ghost)
-            RoundIconButton("✎", onClick = onEdit, size = 32.dp)
-            RoundIconButton("×", onClick = onDelete, size = 32.dp, contentColor = colors.destructive)
+            RoundIconButton(
+                "✎",
+                onClick = onEdit,
+                size = 32.dp,
+                contentDescription = "Edit ${row.item.title}",
+            )
+            RoundIconButton(
+                "×",
+                onClick = onDelete,
+                size = 32.dp,
+                contentColor = colors.destructive,
+                contentDescription = "Delete ${row.item.title}",
+            )
         }
     }
 }
@@ -324,6 +381,7 @@ private fun RecurringRowCard(
 @Composable
 private fun RecurringEditor(
     item: Recurring?,
+    seed: com.herbarium.app.ui.vm.RecurringSuggestion?,
     categories: List<Category>,
     accounts: List<Account>,
     currency: com.herbarium.app.util.Currency,
@@ -332,17 +390,19 @@ private fun RecurringEditor(
 ) {
     val colors = herb
     val today = Dates.todayEpochDay()
-    var title by remember { mutableStateOf(item?.title ?: "") }
-    var amount by remember { mutableStateOf(item?.let { Money.centsToInput(it.amountMinor) } ?: "") }
+    var title by remember { mutableStateOf(item?.title ?: seed?.title ?: "") }
+    var amount by remember {
+        mutableStateOf(item?.let { Money.centsToInput(it.amountMinor) } ?: seed?.let { Money.centsToInput(it.amountMinor) } ?: "")
+    }
     var categoryId by remember {
-        mutableStateOf(item?.categoryId ?: categories.firstOrNull()?.id ?: 0L)
+        mutableStateOf(item?.categoryId ?: seed?.categoryId ?: categories.firstOrNull()?.id ?: 0L)
     }
     var accountId by remember {
-        mutableStateOf(item?.accountId ?: accounts.firstOrNull()?.id ?: 1L)
+        mutableStateOf(item?.accountId ?: seed?.accountId ?: accounts.firstOrNull()?.id ?: 1L)
     }
-    var frequency by remember { mutableStateOf(item?.frequency ?: Frequency.MONTHLY) }
+    var frequency by remember { mutableStateOf(item?.frequency ?: seed?.frequency ?: Frequency.MONTHLY) }
     var nextDay by remember { mutableStateOf(item?.nextEpochDay ?: today) }
-    var note by remember { mutableStateOf(item?.note ?: "") }
+    var note by remember { mutableStateOf(item?.note ?: seed?.note ?: "") }
 
     HerbSheet(visible = true, onDismiss = onDismiss) {
         Text(

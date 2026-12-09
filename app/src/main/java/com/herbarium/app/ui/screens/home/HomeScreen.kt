@@ -32,6 +32,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,7 +43,7 @@ import com.herbarium.app.domain.BudgetJar
 import com.herbarium.app.domain.ExpenseUi
 import com.herbarium.app.domain.MascotMood
 import com.herbarium.app.ui.art.HerbGarden
-import com.herbarium.app.ui.art.MascotLian
+import com.herbarium.app.ui.art.MascotMaomao
 import com.herbarium.app.ui.art.MedicineJar
 import com.herbarium.app.ui.charts.DonutChart
 import com.herbarium.app.ui.charts.DonutSlice
@@ -50,6 +52,7 @@ import com.herbarium.app.ui.common.EmptyBlock
 import com.herbarium.app.ui.common.PointsPill
 import com.herbarium.app.ui.common.SectionTitle
 import com.herbarium.app.ui.common.StatPill
+import com.herbarium.app.ui.common.StatPillRow
 import com.herbarium.app.ui.common.paletteColor
 import com.herbarium.app.ui.components.Badge
 import com.herbarium.app.ui.components.BadgeVariant
@@ -74,10 +77,16 @@ fun HomeScreen(
     onSeeHistory: () -> Unit,
     onBudget: () -> Unit,
     onRewards: () -> Unit,
+    onScribble: () -> Unit,
+    onInbox: () -> Unit,
 ) {
     val vm: HomeViewModel = viewModel(factory = homeViewModelFactory(container))
     val state by vm.state.collectAsStateWithLifecycle()
+    val expenses by container.expenseRepository.expenses.collectAsStateWithLifecycle(emptyList())
     val today = remember { Dates.todayEpochDay() }
+    val digest = remember(expenses, state.categories, today) {
+        weeklyDigest(expenses, state.categories, today)
+    }
     val colors = herb
 
     LazyColumn(
@@ -101,9 +110,11 @@ fun HomeScreen(
                         color = colors.mutedForeground,
                     )
                     Text(
-                        text = "ledger-keeper",
+                        text = state.settings.userName,
                         style = MaterialTheme.typography.headlineMedium,
                         color = colors.foreground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = Dates.format(today, "EEEE, d MMMM"),
@@ -113,6 +124,37 @@ fun HomeScreen(
                     )
                 }
                 PointsPill(state.points)
+                Box(
+                    Modifier
+                        .padding(start = 8.dp)
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(colors.card)
+                        .border(1.dp, colors.border, CircleShape)
+                        .clickable(onClick = onInbox)
+                        .semantics {
+                            contentDescription = if (state.unreadNotifications > 0) {
+                                "Lantern notes, ${state.unreadNotifications} unread"
+                            } else {
+                                "Lantern notes"
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("🔔", style = MaterialTheme.typography.bodyLarge)
+                    if (state.unreadNotifications > 0) {
+                        Text(
+                            text = if (state.unreadNotifications > 9) "9+" else state.unreadNotifications.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.primaryForeground,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .clip(CircleShape)
+                                .background(colors.accent)
+                                .padding(horizontal = 4.dp),
+                        )
+                    }
+                }
             }
         }
 
@@ -124,11 +166,18 @@ fun HomeScreen(
             QuickLogCard(
                 categories = state.quickCategories,
                 onAdd = onAdd,
+                onScribble = onScribble,
             )
         }
 
         item(key = "budget", contentType = "budget") {
             BudgetHero(state = state, onClick = onBudget)
+        }
+
+        if (digest.hasAnything) {
+            item(key = "week", contentType = "week") {
+                WeeklySummaryCard(digest = digest, currency = state.settings.currency)
+            }
         }
 
         item(key = "charts", contentType = "charts") {
@@ -162,7 +211,11 @@ fun HomeScreen(
                         )
                     }
                     Badge(
-                        text = if (state.streak == 0) "seed" else "${state.streak} days",
+                        text = when (state.streak) {
+                            0 -> "seed"
+                            1 -> "1 day"
+                            else -> "${state.streak} days"
+                        },
                         emoji = "🌱",
                         variant = BadgeVariant.Default,
                     )
@@ -231,13 +284,13 @@ private fun MascotCard(state: HomeUiState, onClick: () -> Unit) {
                 color = colors.foreground,
             )
             Text(
-                text = if (state.todayHasEntry) "Lian · today's page is written" else "Lian · your apothecary friend",
+                text = if (state.todayHasEntry) "${state.settings.mascotName} · today's page is written" else "${state.settings.mascotName} · your apothecary friend",
                 modifier = Modifier.padding(top = 6.dp),
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.mutedForeground,
             )
         }
-        MascotLian(
+        MascotMaomao(
             mood = state.mood,
             size = 118.dp,
             modifier = Modifier.padding(start = 6.dp),
@@ -246,7 +299,11 @@ private fun MascotCard(state: HomeUiState, onClick: () -> Unit) {
 }
 
 @Composable
-private fun QuickLogCard(categories: List<com.herbarium.app.domain.Category>, onAdd: (Long) -> Unit) {
+private fun QuickLogCard(
+    categories: List<com.herbarium.app.domain.Category>,
+    onAdd: (Long) -> Unit,
+    onScribble: () -> Unit,
+) {
     val colors = herb
     HerbCard(contentPadding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -268,6 +325,14 @@ private fun QuickLogCard(categories: List<com.herbarium.app.domain.Category>, on
                 color = colors.primary,
             )
         }
+        Spacer(Modifier.height(8.dp))
+        HerbButton(
+            text = "Scribble it",
+            onClick = onScribble,
+            variant = ButtonVariant.Outline,
+            size = ButtonSize.Sm,
+            leadingEmoji = "✒️",
+        )
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             categories.take(4).forEach { category ->
@@ -280,7 +345,7 @@ private fun QuickLogCard(categories: List<com.herbarium.app.domain.Category>, on
                         .background(tint.copy(alpha = if (colors.isDark) 0.16f else 0.12f))
                         .border(1.dp, tint.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
                         .clickable { onAdd(category.id) }
-                        .padding(vertical = 8.dp),
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -309,29 +374,32 @@ private fun QuickLogCard(categories: List<com.herbarium.app.domain.Category>, on
 private fun BudgetHero(state: HomeUiState, onClick: () -> Unit) {
     val colors = herb
     val stats = state.month
-    val fraction = if (stats.budgetMinor > 0) {
-        (stats.spentMinor.toFloat() / stats.budgetMinor).coerceIn(0f, 1f)
+    val budgetMinor = if (state.periodBudgetMinor > 0) state.periodBudgetMinor else stats.budgetMinor
+    val spentMinor = if (state.periodBudgetMinor > 0) state.periodSpentMinor else stats.spentMinor
+    val remainingMinor = (budgetMinor - spentMinor).coerceAtLeast(0)
+    val fraction = if (budgetMinor > 0) {
+        (spentMinor.toFloat() / budgetMinor).coerceIn(0f, 1f)
     } else 0f
-    val overspent = stats.budgetMinor > 0 && stats.spentMinor > stats.budgetMinor
+    val overspent = budgetMinor > 0 && spentMinor > budgetMinor
     val accent = if (overspent) colors.accent else colors.primary
 
     HerbCard(onClick = onClick, contentPadding = 18.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = Dates.monthYear(Dates.todayEpochDay()),
+                    text = state.periodLabel.ifBlank { Dates.monthYear(Dates.todayEpochDay()) },
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.mutedForeground,
                 )
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
-                        text = Money.format(stats.spentMinor, state.settings.currency),
+                        text = Money.format(spentMinor, state.settings.currency),
                         style = MaterialTheme.typography.headlineLarge,
                         color = colors.foreground,
                     )
                     Text(
-                        text = if (stats.budgetMinor > 0) {
-                            " / ${Money.formatShort(stats.budgetMinor, state.settings.currency)}"
+                        text = if (budgetMinor > 0) {
+                            " / ${Money.formatShort(budgetMinor, state.settings.currency)}"
                         } else {
                             " · no budget yet"
                         },
@@ -343,6 +411,8 @@ private fun BudgetHero(state: HomeUiState, onClick: () -> Unit) {
                 Text(
                     text = if (overspent) {
                         "A little over, and that is okay. The jars can be refilled gently."
+                    } else if (state.periodBudgetMinor > 0) {
+                        "A paced window, not a calendar month"
                     } else if (stats.daysLeft > 0) {
                         "${stats.daysLeft} days left in the ledger"
                     } else {
@@ -363,11 +433,13 @@ private fun BudgetHero(state: HomeUiState, onClick: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         Progress(fraction = fraction, color = accent)
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatPill("🍶", "${Money.formatShort(stats.remainingMinor.coerceAtLeast(0), state.settings.currency)} left")
-            StatPill("📓", "${stats.entries} entries")
-            StatPill("🌿", "avg ${Money.formatShort(stats.averagePerDay, state.settings.currency)}/day")
-        }
+        StatPillRow(
+            listOf(
+                "🫧" to "${Money.formatShort(state.safeToSpendMinor, state.settings.currency)} safe today",
+                "🍶" to "${Money.formatShort(remainingMinor, state.settings.currency)} left",
+                "📓" to if (stats.entries == 1) "1 entry" else "${stats.entries} entries",
+            ),
+        )
     }
 }
 
@@ -390,6 +462,10 @@ private fun ChartsCard(state: HomeUiState, onSeeHistory: () -> Unit) {
                     DonutSlice(paletteColor(it.category.paletteIndex), it.share)
                 },
                 modifier = Modifier.size(138.dp),
+                contentDescription = "Spending this month, " +
+                    Money.format(state.month.spentMinor, state.settings.currency) +
+                    " across " +
+                    if (state.spends.size == 1) "1 drawer" else "${state.spends.size} drawers",
                 center = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
@@ -430,10 +506,11 @@ private fun ChartsCard(state: HomeUiState, onSeeHistory: () -> Unit) {
                                 text = spend.category.name,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .padding(start = 7.dp),
+                                    .padding(start = 7.dp, end = 6.dp),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.foreground,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = "${(spend.share * 100).toInt()}%",
@@ -462,7 +539,10 @@ private fun ChartsCard(state: HomeUiState, onSeeHistory: () -> Unit) {
             )
         }
         Spacer(Modifier.height(6.dp))
-        WeeklyBars(bars = state.weekBars)
+        WeeklyBars(
+            bars = state.weekBars,
+            contentDescription = "Spending this week, ${Money.format(weekTotal, state.settings.currency)}",
+        )
         Spacer(Modifier.height(4.dp))
         Text(
             text = "Tap to browse the full ledger",
@@ -548,7 +628,7 @@ private fun RecentRow(expense: ExpenseUi, currency: com.herbarium.app.util.Curre
         Column(
             Modifier
                 .weight(1f)
-                .padding(start = 10.dp),
+                .padding(start = 10.dp, end = 10.dp),
         ) {
             Text(
                 text = expense.categoryName + if (expense.note.isNotBlank()) " · ${expense.note}" else "",

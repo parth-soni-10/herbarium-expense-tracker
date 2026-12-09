@@ -31,9 +31,21 @@ data class RecurringRow(
 )
 
 @Immutable
+data class RecurringSuggestion(
+    val title: String,
+    val amountMinor: Long,
+    val categoryId: Long,
+    val accountId: Long,
+    val note: String,
+    val seen: Int,
+    val frequency: Frequency,
+)
+
+@Immutable
 data class RecurringUiState(
     val currency: Currency = Currency.INR,
     val rows: List<RecurringRow> = emptyList(),
+    val suggestions: List<RecurringSuggestion> = emptyList(),
     val categories: List<Category> = emptyList(),
     val accounts: List<Account> = emptyList(),
     val overdueCount: Int = 0,
@@ -57,7 +69,8 @@ class RecurringViewModel(private val container: AppContainer) : ViewModel() {
         container.expenseRepository.categories,
         container.accountsRepository.accounts,
         container.settingsRepository.settings,
-    ) { items, categories, accounts, settings ->
+        container.expenseRepository.expenses,
+    ) { items, categories, accounts, settings, expenses ->
         val today = Dates.todayEpochDay()
         val categoryById = categories.associateBy { it.id }
         val accountById = accounts.associateBy { it.id }
@@ -74,6 +87,7 @@ class RecurringViewModel(private val container: AppContainer) : ViewModel() {
         RecurringUiState(
             currency = settings.currency,
             rows = rows,
+            suggestions = suggestions(expenses, items),
             categories = categories,
             accounts = accounts,
             overdueCount = rows.count { it.overdue },
@@ -84,6 +98,43 @@ class RecurringViewModel(private val container: AppContainer) : ViewModel() {
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecurringUiState())
+
+    /**
+     * Looks for the same note and drawer showing up in two different months. Kept deliberately
+     * conservative: no notes, income and one-off amounts never become suggestions.
+     */
+    private fun suggestions(
+        expenses: List<com.herbarium.app.domain.Expense>,
+        existing: List<Recurring>,
+    ): List<RecurringSuggestion> {
+        val taken = existing.map { it.title.trim().lowercase() }.toHashSet()
+        return expenses
+            .asSequence()
+            .filter { !it.isIncome && it.note.trim().length >= 3 && it.amountMinor > 0L }
+            .groupBy { it.note.trim().lowercase() to it.categoryId }
+            .values
+            .mapNotNull { group ->
+                if (group.size < 2) return@mapNotNull null
+                val days = group.map { it.epochDay }.sorted()
+                if (days.last() - days.first() < 18L) return@mapNotNull null
+                val latest = group.maxByOrNull { it.epochDay } ?: return@mapNotNull null
+                val title = latest.note.trim()
+                if (title.lowercase() in taken) return@mapNotNull null
+                val average = group.sumOf { it.amountMinor } / group.size
+                RecurringSuggestion(
+                    title = title.take(40),
+                    amountMinor = average,
+                    categoryId = latest.categoryId,
+                    accountId = latest.accountId,
+                    note = latest.note,
+                    seen = group.size,
+                    frequency = Frequency.MONTHLY,
+                )
+            }
+            .sortedByDescending { it.seen }
+            .take(3)
+            .toList()
+    }
 
     private fun monthlyEstimate(items: List<Recurring>): Long {
         var monthly = 0L

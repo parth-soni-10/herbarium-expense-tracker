@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.herbarium.app.domain.BudgetPeriod
 import com.herbarium.app.util.Currency
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -24,10 +25,12 @@ private val Context.herbariumDataStore by preferencesDataStore(name = "herbarium
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+enum class VoiceTone { GENTLE, PLAYFUL, QUIET }
+
 @androidx.compose.runtime.Immutable
 data class UserSettings(
     val currency: Currency = Currency.INR,
-    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themeMode: ThemeMode = ThemeMode.LIGHT,
     val pinHash: String? = null,
     val pinSalt: String? = null,
     val remindersEnabled: Boolean = false,
@@ -35,8 +38,17 @@ data class UserSettings(
     val reminderMinute: Int = 0,
     val billReminders: Boolean = true,
     val lastAccountId: Long = 1L,
+    val lastCategoryId: Long = 1L,
     val haptics: Boolean = true,
+    val biometricEnabled: Boolean = false,
     val seeded: Boolean = false,
+    val userName: String = DEFAULT_USER_NAME,
+    val mascotName: String = "Maomao",
+    val voiceTone: VoiceTone = VoiceTone.GENTLE,
+    val mascotOutfit: String = "",
+    val budgetPeriod: BudgetPeriod = BudgetPeriod.MONTHLY,
+    val paydayDay: Int = 25,
+    val pinnedCategoryIds: String = "",
 ) {
     val pinEnabled: Boolean get() = !pinHash.isNullOrBlank() && !pinSalt.isNullOrBlank()
 }
@@ -53,7 +65,16 @@ class SettingsRepository(private val context: Context) {
         val reminderMinute = intPreferencesKey("reminder_minute")
         val billReminders = booleanPreferencesKey("bill_reminders")
         val lastAccountId = longPreferencesKey("last_account_id")
+        val lastCategoryId = longPreferencesKey("last_category_id")
         val haptics = booleanPreferencesKey("haptics")
+        val biometric = booleanPreferencesKey("biometric_unlock")
+        val userName = stringPreferencesKey("user_name")
+        val mascotName = stringPreferencesKey("mascot_name")
+        val voiceTone = stringPreferencesKey("voice_tone")
+        val mascotOutfit = stringPreferencesKey("mascot_outfit")
+        val budgetPeriod = stringPreferencesKey("budget_period")
+        val paydayDay = intPreferencesKey("payday_day")
+        val pinnedCategories = stringPreferencesKey("pinned_categories")
         val seeded = booleanPreferencesKey("seeded")
     }
 
@@ -62,8 +83,8 @@ class SettingsRepository(private val context: Context) {
         .map { prefs ->
             UserSettings(
                 currency = Currency.fromCode(prefs[Keys.currency]),
-                themeMode = runCatching { ThemeMode.valueOf(prefs[Keys.theme] ?: "SYSTEM") }
-                    .getOrDefault(ThemeMode.SYSTEM),
+                themeMode = runCatching { ThemeMode.valueOf(prefs[Keys.theme] ?: "LIGHT") }
+                    .getOrDefault(ThemeMode.LIGHT),
                 pinHash = prefs[Keys.pinHash],
                 pinSalt = prefs[Keys.pinSalt],
                 remindersEnabled = prefs[Keys.reminders] ?: false,
@@ -71,8 +92,19 @@ class SettingsRepository(private val context: Context) {
                 reminderMinute = prefs[Keys.reminderMinute] ?: 0,
                 billReminders = prefs[Keys.billReminders] ?: true,
                 lastAccountId = prefs[Keys.lastAccountId] ?: 1L,
+                lastCategoryId = prefs[Keys.lastCategoryId] ?: 1L,
                 haptics = prefs[Keys.haptics] ?: true,
+                biometricEnabled = prefs[Keys.biometric] ?: false,
                 seeded = prefs[Keys.seeded] ?: false,
+                userName = normalizeUserName(prefs[Keys.userName].orEmpty()),
+                mascotName = prefs[Keys.mascotName] ?: "Maomao",
+                voiceTone = runCatching { VoiceTone.valueOf(prefs[Keys.voiceTone] ?: "GENTLE") }
+                    .getOrDefault(VoiceTone.GENTLE),
+                mascotOutfit = prefs[Keys.mascotOutfit] ?: "",
+                budgetPeriod = runCatching { BudgetPeriod.valueOf(prefs[Keys.budgetPeriod] ?: "MONTHLY") }
+                    .getOrDefault(BudgetPeriod.MONTHLY),
+                paydayDay = (prefs[Keys.paydayDay] ?: 25).coerceIn(1, 28),
+                pinnedCategoryIds = prefs[Keys.pinnedCategories] ?: "",
             )
         }
         .flowOn(Dispatchers.IO)
@@ -89,7 +121,28 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setHaptics(enabled: Boolean) = edit { it[Keys.haptics] = enabled }
 
+    suspend fun setBiometricEnabled(enabled: Boolean) = edit { it[Keys.biometric] = enabled }
+
     suspend fun setLastAccount(accountId: Long) = edit { it[Keys.lastAccountId] = accountId }
+
+    suspend fun setLastCategory(categoryId: Long) = edit { it[Keys.lastCategoryId] = categoryId }
+
+    suspend fun setUserName(name: String) = edit {
+        it[Keys.userName] = normalizeUserName(name)
+    }
+
+    suspend fun setMascot(name: String, tone: VoiceTone, outfit: String) = edit {
+        it[Keys.mascotName] = name.trim().ifBlank { "Maomao" }.take(24)
+        it[Keys.voiceTone] = tone.name
+        it[Keys.mascotOutfit] = outfit
+    }
+
+    suspend fun setBudgetPeriod(period: BudgetPeriod, paydayDay: Int) = edit {
+        it[Keys.budgetPeriod] = period.name
+        it[Keys.paydayDay] = paydayDay.coerceIn(1, 28)
+    }
+
+    suspend fun setPinnedCategories(ids: String) = edit { it[Keys.pinnedCategories] = ids }
 
     suspend fun setBillReminders(enabled: Boolean) = edit { it[Keys.billReminders] = enabled }
 

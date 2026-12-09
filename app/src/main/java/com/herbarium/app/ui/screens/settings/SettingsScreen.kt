@@ -1,15 +1,21 @@
 package com.herbarium.app.ui.screens.settings
 
 import android.Manifest
+import android.app.AlarmManager
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,14 +41,24 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.herbarium.app.BuildConfig
+import com.herbarium.app.data.prefs.DEFAULT_USER_NAME
 import com.herbarium.app.data.prefs.ThemeMode
+import com.herbarium.app.data.prefs.VoiceTone
+import com.herbarium.app.data.prefs.capUserName
 import com.herbarium.app.di.AppContainer
+import com.herbarium.app.domain.BudgetPeriod
+import com.herbarium.app.domain.Category
+import com.herbarium.app.domain.CollectibleKind
+import com.herbarium.app.domain.RewardCatalog
 import com.herbarium.app.ui.common.HerbTopBar
+import com.herbarium.app.ui.common.isTightWidth
+import com.herbarium.app.ui.screens.update.UpdatePanel
 import com.herbarium.app.ui.components.Badge
 import com.herbarium.app.ui.components.BadgeVariant
 import com.herbarium.app.ui.components.ButtonSize
@@ -56,12 +72,15 @@ import com.herbarium.app.ui.components.HerbSwitch
 import com.herbarium.app.ui.components.Input
 import com.herbarium.app.ui.components.Label
 import com.herbarium.app.ui.components.LocalToaster
-import com.herbarium.app.ui.components.Separator
 import com.herbarium.app.ui.components.Select
+import com.herbarium.app.ui.components.Separator
+import com.herbarium.app.ui.components.StickerChip
+import com.herbarium.app.ui.security.BiometricUnlock
 import com.herbarium.app.ui.theme.herb
 import com.herbarium.app.ui.vm.SettingsEvent
 import com.herbarium.app.ui.vm.SettingsViewModel
 import com.herbarium.app.ui.vm.settingsViewModelFactory
+import com.herbarium.app.util.CrashRecorder
 import com.herbarium.app.util.Currency
 import com.herbarium.app.util.Dates
 
@@ -75,6 +94,7 @@ fun SettingsScreen(
 ) {
     val vm: SettingsViewModel = viewModel(factory = settingsViewModelFactory(container))
     val state by vm.state.collectAsStateWithLifecycle()
+    val updateState by container.updateRepository.state.collectAsStateWithLifecycle()
     val settings = state.settings
     val toaster = LocalToaster.current
     val context = LocalContext.current
@@ -84,6 +104,8 @@ fun SettingsScreen(
     var confirmReset by remember { mutableStateOf(false) }
     var pendingEnableReminder by remember { mutableStateOf(false) }
     var pendingEnableBills by remember { mutableStateOf(false) }
+    var mascotOpen by remember { mutableStateOf(false) }
+    var nameOpen by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -110,6 +132,18 @@ fun SettingsScreen(
         contract = ActivityResultContracts.CreateDocument("text/csv"),
     ) { uri ->
         if (uri != null) vm.export(context.contentResolver, uri)
+    }
+
+    val backupExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) vm.exportBackup(context.contentResolver, uri)
+    }
+
+    val backupImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) vm.importBackup(context.contentResolver, uri)
     }
 
     LaunchedEffect(Unit) {
@@ -143,18 +177,58 @@ fun SettingsScreen(
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 122.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            item(key = "you") {
+                SettingsSection(title = "You") {
+                    SettingsActionRow(
+                        title = "Your name",
+                        subtitle = settings.userName,
+                    ) { nameOpen = true }
+                }
+            }
+
+            item(key = "mascot") {
+                SettingsSection(title = "Maomao") {
+                    SettingsActionRow(
+                        title = "Name, voice & outfit",
+                        subtitle = "${settings.mascotName} · ${settings.voiceTone.name.lowercase()} · ${
+                            settings.mascotOutfit.ifBlank { "everyday robe" }
+                        }",
+                    ) { mascotOpen = true }
+                }
+            }
+
+            item(key = "quicklog") {
+                SettingsSection(title = "Quick log") {
+                    Text(
+                        "Pin a few drawers to the home shelf. Long lists stay in the budget page.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.mutedForeground,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                    val pinned = settings.pinnedCategoryIds
+                        .split(',')
+                        .mapNotNull { it.toLongOrNull() }
+                        .toHashSet()
+                    PinChips(
+                        categories = state.categories,
+                        pinned = pinned,
+                        onToggle = vm::togglePinnedCategory,
+                    )
+                }
+            }
+
             item(key = "appearance") {
                 SettingsSection(title = "Appearance") {
-                    SettingsRow(title = "Theme", subtitle = "Day parchment or night lantern") {
+                    SettingsRow(title = "Theme", subtitle = "Light, dark, or your phone's pick") {
                         Select(
                             items = ThemeMode.entries,
                             selected = settings.themeMode,
                             onSelect = vm::setTheme,
                             labelOf = {
                                 when (it) {
-                                    ThemeMode.SYSTEM -> "Follow system"
-                                    ThemeMode.LIGHT -> "Parchment day"
-                                    ThemeMode.DARK -> "Night lantern"
+                                    ThemeMode.SYSTEM -> "System"
+                                    ThemeMode.LIGHT -> "Light mode"
+                                    ThemeMode.DARK -> "Dark mode"
                                 }
                             },
                             modifier = Modifier.width(156.dp),
@@ -183,6 +257,31 @@ fun SettingsScreen(
                             labelOf = { "${it.code} · ${it.symbol}" },
                             modifier = Modifier.width(140.dp),
                         )
+                    }
+                    Separator(Modifier.padding(vertical = 8.dp))
+                    SettingsRow(
+                        title = "Budget window",
+                        subtitle = "The safe-to-spend pace and jar window",
+                    ) {
+                        Select(
+                            items = BudgetPeriod.entries,
+                            selected = settings.budgetPeriod,
+                            onSelect = { vm.setBudgetPeriod(it, settings.paydayDay) },
+                            labelOf = { it.label },
+                            modifier = Modifier.width(134.dp),
+                        )
+                    }
+                    if (settings.budgetPeriod == BudgetPeriod.PAY_CYCLE) {
+                        Separator(Modifier.padding(vertical = 8.dp))
+                        SettingsRow(title = "Payday", subtitle = "Day of the month") {
+                            Select(
+                                items = (1..28).toList(),
+                                selected = settings.paydayDay,
+                                onSelect = { vm.setBudgetPeriod(settings.budgetPeriod, it) },
+                                labelOf = { "Day $it" },
+                                modifier = Modifier.width(108.dp),
+                            )
+                        }
                     }
                     Separator(Modifier.padding(vertical = 8.dp))
                     SettingsActionRow(
@@ -239,6 +338,22 @@ fun SettingsScreen(
                         Separator(Modifier.padding(vertical = 8.dp))
                         SettingsActionRow("Change PIN") { pinMode = PinMode.CHANGE }
                         SettingsActionRow("Lock now") { vm.lockNow() }
+                        Separator(Modifier.padding(vertical = 8.dp))
+                        val fingerprintReady = BiometricUnlock.isAvailable(context)
+                        SettingsRow(
+                            title = "Fingerprint unlock",
+                            subtitle = if (fingerprintReady) {
+                                "A touch opens the apothecary instead of the PIN."
+                            } else {
+                                "Set up a fingerprint in your phone settings first."
+                            },
+                        ) {
+                            HerbSwitch(
+                                checked = settings.biometricEnabled && fingerprintReady,
+                                enabled = fingerprintReady,
+                                onCheckedChange = { vm.setBiometricEnabled(it) },
+                            )
+                        }
                     }
                 }
             }
@@ -247,7 +362,7 @@ fun SettingsScreen(
                 SettingsSection(title = "Reminders") {
                     SettingsRow(
                         title = "Daily nudge",
-                        subtitle = "A gentle note from Lian, at your hour",
+                        subtitle = "A gentle note from Maomao, at your hour",
                     ) {
                         HerbSwitch(
                             checked = settings.remindersEnabled,
@@ -284,12 +399,66 @@ fun SettingsScreen(
                                 modifier = Modifier.width(124.dp),
                             )
                         }
+                        val exactAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                            context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true
+                        if (!exactAllowed) {
+                            Separator(Modifier.padding(vertical = 8.dp))
+                            SettingsActionRow(
+                                title = "Allow exact timing",
+                                subtitle = "Android may delay the nudge without this permission",
+                            ) {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(
+                                            android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                            Uri.parse("package:${context.packageName}"),
+                                        ),
+                                    )
+                                }
+                            }
+                        }
                     }
+                    Separator(Modifier.padding(vertical = 8.dp))
+                    SettingsActionRow(
+                        title = "Re-arm schedule",
+                        subtitle = "Refresh the alarm after changing system permissions",
+                    ) {
+                        vm.setReminders(
+                            settings.remindersEnabled,
+                            settings.reminderHour,
+                            settings.reminderMinute,
+                        )
+                    }
+                    Separator(Modifier.padding(vertical = 8.dp))
+                    SettingsActionRow(
+                        title = "Send a test note",
+                        subtitle = "Checks notification permission and the channel",
+                    ) { vm.sendTestNotification() }
                 }
             }
 
             item(key = "data") {
                 SettingsSection(title = "Data") {
+                    Text(
+                        "Everything stays on this phone. Automatic cloud backup is off, so export a file before you change phones.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.mutedForeground,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                    SettingsActionRow(
+                        title = "Export backup",
+                        subtitle = "Versioned JSON of every drawer, bill and treasure",
+                    ) {
+                        backupExportLauncher.launch("herbarium-backup-${Dates.todayEpochDay()}.json")
+                    }
+                    Separator(Modifier.padding(vertical = 8.dp))
+                    SettingsActionRow(
+                        title = "Merge a backup",
+                        subtitle = "Adds missing records without wiping this ledger",
+                    ) {
+                        backupImportLauncher.launch(arrayOf("application/json", "text/plain"))
+                    }
+                    Separator(Modifier.padding(vertical = 8.dp))
                     SettingsActionRow(
                         title = "Export CSV",
                         subtitle = "A scroll of every entry, ready for a spreadsheet",
@@ -306,9 +475,72 @@ fun SettingsScreen(
                     Separator(Modifier.padding(vertical = 8.dp))
                     SettingsActionRow(
                         title = "Reset everything",
-                        subtitle = "${state.expenseCount} entries · budgets · points",
+                        subtitle = if (state.expenseCount == 1) {
+                            "1 entry · budgets · points"
+                        } else {
+                            "${state.expenseCount} entries · budgets · points"
+                        },
                         destructive = true,
                     ) { confirmReset = true }
+                }
+            }
+
+            item(key = "crashes") {
+                SettingsSection(title = "Crash notes") {
+                    var crashNote by remember { mutableStateOf(CrashRecorder.read(context)) }
+                    Text(
+                        "Kept on this phone only. Herbarium sends nothing.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.mutedForeground,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                    val note = crashNote
+                    if (note == null) {
+                        Text(
+                            "No crash notes. That is good news.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.mutedForeground,
+                        )
+                    } else {
+                        Text(
+                            text = crashSummary(note),
+                            modifier = Modifier.padding(bottom = 8.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.foreground,
+                            maxLines = 6,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Separator(Modifier.padding(vertical = 8.dp))
+                        SettingsActionRow(
+                            title = "Share crash note",
+                            subtitle = "Sends the text to an app you pick",
+                        ) {
+                            val share = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "Herbarium crash note")
+                                putExtra(Intent.EXTRA_TEXT, note)
+                            }
+                            runCatching {
+                                context.startActivity(
+                                    Intent.createChooser(share, "Herbarium crash note"),
+                                )
+                            }
+                        }
+                        Separator(Modifier.padding(vertical = 8.dp))
+                        SettingsActionRow(
+                            title = "Clear crash note",
+                            subtitle = "Forgets the last crash on this phone",
+                        ) {
+                            CrashRecorder.clear(context)
+                            crashNote = null
+                        }
+                    }
+                }
+            }
+
+            item(key = "update") {
+                SettingsSection(title = "App update") {
+                    UpdatePanel(container = container, state = updateState)
                 }
             }
 
@@ -328,12 +560,12 @@ fun SettingsScreen(
                             )
                         }
                         Text(
-                            text = "A little apothecary for your pennies. Fully offline: no accounts, no analytics, no ads.",
+                            text = "A little apothecary for your pennies. No accounts, no analytics, no ads. Your ledger stays on this device.",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.mutedForeground,
                         )
                         Text(
-                            text = "Lian and every treasure are original vector art, drawn live with Compose Canvas.",
+                            text = "Maomao and every treasure are drawn live with Compose Canvas, not copied from any show.",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.mutedForeground,
                         )
@@ -348,7 +580,7 @@ fun SettingsScreen(
 
             item(key = "version") {
                 Text(
-                    text = "no network permission · data stays on this device",
+                    text = "ledger data stays on this device · updates come from GitHub",
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 8.dp),
@@ -388,9 +620,122 @@ fun SettingsScreen(
             },
         ) {
             Text(
-                text = "All entries, budgets, points and treasures will return to their first-day state. Currency, PIN and reminders stay.",
+                text = "All entries, budgets, points and treasures will return to their first-day state. Currency, PIN, your name and reminders stay.",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.mutedForeground,
+            )
+        }
+    }
+
+    if (nameOpen) {
+        NameDialog(
+            current = settings.userName,
+            onDismiss = { nameOpen = false },
+            onSave = { name ->
+                vm.setUserName(name)
+                nameOpen = false
+            },
+        )
+    }
+
+    if (mascotOpen) {
+        MascotDialog(
+            settings = settings,
+            unlockedOutfits = state.unlockedOutfits,
+            onDismiss = { mascotOpen = false },
+            onSave = { name, tone, outfit ->
+                vm.setMascot(name, tone, outfit)
+                mascotOpen = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun NameDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by remember { mutableStateOf(current) }
+    HerbDialog(
+        title = "What should we call you?",
+        onDismiss = onDismiss,
+        confirmText = "Save",
+        onConfirm = { onSave(name) },
+    ) {
+        Label("Your name")
+        Input(value = name, onValueChange = { name = capUserName(it) }, placeholder = DEFAULT_USER_NAME)
+        Text(
+            "This greets you on the home page. The ledger stays on your device.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun MascotDialog(
+    settings: com.herbarium.app.data.prefs.UserSettings,
+    unlockedOutfits: List<String>,
+    onDismiss: () -> Unit,
+    onSave: (String, VoiceTone, String) -> Unit,
+) {
+    var name by remember { mutableStateOf(settings.mascotName) }
+    var tone by remember { mutableStateOf(settings.voiceTone) }
+    var outfit by remember { mutableStateOf(settings.mascotOutfit) }
+    val outfits = buildList {
+        add("" to "Everyday robe")
+        RewardCatalog.collectibles
+            .filter { it.kind == CollectibleKind.OUTFIT && (it.id in unlockedOutfits || it.id == settings.mascotOutfit) }
+            .forEach { add(it.id to it.name) }
+    }
+    HerbDialog(
+        title = "Maomao's little mirror",
+        onDismiss = onDismiss,
+        confirmText = "Save",
+        onConfirm = { onSave(name, tone, outfit) },
+    ) {
+        Label("Name")
+        Input(value = name, onValueChange = { name = it.take(24) }, placeholder = "Maomao")
+        Label("Voice")
+        Select(
+            items = VoiceTone.entries,
+            selected = tone,
+            onSelect = { tone = it },
+            labelOf = { it.name.lowercase().replaceFirstChar { c -> c.uppercase() } },
+        )
+        Label("Outfit")
+        Select(
+            items = outfits,
+            selected = outfits.firstOrNull { it.first == outfit } ?: outfits.first(),
+            onSelect = { outfit = it.first },
+            labelOf = { it.second },
+        )
+        if (unlockedOutfits.isEmpty()) {
+            Text(
+                "Unlock outfits in the reward cabinet as your herb points grow.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PinChips(
+    categories: List<Category>,
+    pinned: Set<Long>,
+    onToggle: (Long) -> Unit,
+) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        categories.forEach { category ->
+            StickerChip(
+                text = category.name,
+                selected = category.id in pinned,
+                onClick = { onToggle(category.id) },
+                emoji = category.emoji,
             )
         }
     }
@@ -415,27 +760,50 @@ private fun SettingsRow(
     subtitle: String? = null,
     trailing: @Composable () -> Unit,
 ) {
-    Row(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f).padding(end = 10.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = herb.foreground,
-            )
-            if (subtitle != null) {
+        if (isTightWidth(maxWidth, base = 280.dp)) {
+            // A narrow card puts the control under the words instead of squeezing both.
+            Column(Modifier.fillMaxWidth()) {
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = herb.mutedForeground,
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = herb.foreground,
                 )
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = herb.mutedForeground,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    trailing()
+                }
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = herb.foreground,
+                    )
+                    if (subtitle != null) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = herb.mutedForeground,
+                        )
+                    }
+                }
+                trailing()
             }
         }
-        trailing()
     }
 }
 
@@ -570,6 +938,24 @@ private fun RemovePinDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) 
             visualTransformation = PasswordVisualTransformation(),
         )
     }
+}
+
+private fun crashSummary(note: String): String {
+    val lines = note.lineSequence().filter { it.isNotBlank() }.toList()
+    val whenLine = lines.firstOrNull { it.startsWith("When:") }
+        ?.removePrefix("When:")
+        ?.trim()
+    val errorLine = lines.firstOrNull { line ->
+        (line.contains("Exception") || line.contains("Error")) &&
+            (line.startsWith("java.") || line.startsWith("android.") || line.startsWith("kotlin."))
+    }
+    return buildString {
+        if (whenLine != null) append("Last crash: $whenLine")
+        if (errorLine != null) {
+            if (isNotEmpty()) append('\n')
+            append(errorLine)
+        }
+    }.ifBlank { note.take(240) }
 }
 
 private fun hourLabel(hour: Int): String {

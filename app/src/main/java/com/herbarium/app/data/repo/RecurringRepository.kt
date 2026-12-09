@@ -18,6 +18,7 @@ import kotlinx.coroutines.withContext
 class RecurringRepository(
     private val db: HerbariumDatabase,
     private val expenses: ExpenseRepository,
+    private val undo: UndoRepository,
 ) {
     private val dao = db.recurringDao()
 
@@ -38,6 +39,7 @@ class RecurringRepository(
             note = item.note.trim(),
             isActive = item.isActive,
             createdAt = if (item.createdAt > 0) item.createdAt else System.currentTimeMillis(),
+            isIncome = item.isIncome,
         )
         if (item.id == 0L) dao.insert(entity) else {
             dao.update(entity)
@@ -51,8 +53,10 @@ class RecurringRepository(
 
     suspend fun skip(id: Long): Long? = withContext(Dispatchers.IO) {
         val item = dao.byId(id) ?: return@withContext null
+        val oldNext = item.nextEpochDay
         val next = advancePast(item.toDomain(), item.nextEpochDay)
         dao.update(item.copy(nextEpochDay = next))
+        undo.recordRecurringSkip(id, oldNext)
         next
     }
 
@@ -71,16 +75,39 @@ class RecurringRepository(
             epochDay = item.nextEpochDay,
             accountId = item.accountId,
             giftCardLast4 = account?.last4 ?: "",
+            isIncome = item.isIncome,
         )
         if (result.id <= 0L) return@withContext null
         val next = advancePast(item.toDomain(), item.nextEpochDay)
+        val oldNext = item.nextEpochDay
         dao.update(item.copy(nextEpochDay = next))
+        undo.recordRecurringPaid(result.id, id, oldNext)
         RecurringPayResult(
             title = item.title,
             amountMinor = item.amountMinor,
             paidEpochDay = item.nextEpochDay,
             nextEpochDay = next,
+            entryId = result.id,
         )
+    }
+
+    /** Net recurring amount landing on each account in the next [horizonDays]. */
+    suspend fun projections(
+        today: Long = Dates.todayEpochDay(),
+        horizonDays: Int = 30,
+    ): Map<Long, Long> = withContext(Dispatchers.IO) {
+        val result = HashMap<Long, Long>()
+        for (item in dao.all().map { it.toDomain() }) {
+            if (!item.isActive) continue
+            var date = item.nextEpochDay
+            var guard = 0
+            while (date <= today + horizonDays && guard++ < 400) {
+                val signed = if (item.isIncome) item.amountMinor else -item.amountMinor
+                result[item.accountId] = (result[item.accountId] ?: 0L) + signed
+                date = advanceRecurring(date, item.frequency, item.dayOfMonth)
+            }
+        }
+        result
     }
 
     /** Active schedules due within [days] (including overdue), for the reminder worker. */
@@ -104,4 +131,5 @@ data class RecurringPayResult(
     val amountMinor: Long,
     val paidEpochDay: Long,
     val nextEpochDay: Long,
+    val entryId: Long,
 )

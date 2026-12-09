@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.herbarium.app.di.AppContainer
 import com.herbarium.app.domain.Account
 import com.herbarium.app.domain.Category
+import com.herbarium.app.domain.ExpenseSplit
 import com.herbarium.app.util.Currency
 import com.herbarium.app.util.Dates
 import com.herbarium.app.util.Money
@@ -31,6 +32,10 @@ data class AddUiState(
     val loaded: Boolean = false,
     val saving: Boolean = false,
     val haptics: Boolean = true,
+    val isIncome: Boolean = false,
+    val splitEnabled: Boolean = false,
+    val splitAccountId: Long = 0L,
+    val splitAmountText: String = "",
 )
 
 sealed interface AddEvent {
@@ -70,9 +75,17 @@ class AddViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             container.accountsRepository.accounts.collect { accounts ->
                 _state.update { current ->
-                    val selected = current.selectedAccountId.takeIf { id -> accounts.any { it.id == id } }
-                        ?: accounts.firstOrNull()?.id ?: 1L
-                    current.copy(accounts = accounts, selectedAccountId = selected)
+                    val available = accounts.filter { !it.isArchived }
+                    val selected = current.selectedAccountId.takeIf { id -> available.any { it.id == id } }
+                        ?: available.firstOrNull()?.id ?: 1L
+                    val splitAccount = current.splitAccountId.takeIf { id ->
+                        available.any { it.id == id } && id != selected
+                    } ?: available.firstOrNull { it.id != selected }?.id ?: 0L
+                    current.copy(
+                        accounts = available,
+                        selectedAccountId = selected,
+                        splitAccountId = splitAccount,
+                    )
                 }
             }
         }
@@ -91,9 +104,27 @@ class AddViewModel(private val container: AppContainer) : ViewModel() {
                     epochDay = expense.epochDay,
                     editingId = expense.id,
                     loaded = true,
+                    isIncome = expense.isIncome,
                 )
             }
         }
+    }
+
+    fun toggleIncome() {
+        _state.update { it.copy(isIncome = !it.isIncome, splitEnabled = if (it.isIncome) it.splitEnabled else false) }
+    }
+
+    fun toggleSplit() {
+        _state.update { it.copy(splitEnabled = !it.splitEnabled) }
+    }
+
+    fun selectSplitAccount(accountId: Long) {
+        if (accountId <= 0L) return
+        _state.update { it.copy(splitAccountId = accountId) }
+    }
+
+    fun setSplitAmount(value: String) {
+        _state.update { it.copy(splitAmountText = value.filter { c -> c.isDigit() || c == '.' }.take(9)) }
     }
 
     fun selectCategory(categoryId: Long) {
@@ -148,6 +179,25 @@ class AddViewModel(private val container: AppContainer) : ViewModel() {
             viewModelScope.launch { _events.emit(AddEvent.Invalid) }
             return
         }
+        val splitMinor = Money.parseToMinor(current.splitAmountText) ?: 0L
+        val splitAccount = current.accounts.firstOrNull { it.id == current.splitAccountId }
+        val useSplit = current.splitEnabled && !current.isIncome
+        if (useSplit && (
+                splitAccount == null ||
+                    splitAccount.id == current.selectedAccountId ||
+                    splitMinor <= 0L ||
+                    splitMinor >= minor
+                )
+        ) {
+            viewModelScope.launch { _events.emit(AddEvent.Invalid) }
+            return
+        }
+        val splits = if (useSplit) {
+            listOf(
+                ExpenseSplit(expenseId = 0L, accountId = current.selectedAccountId, amountMinor = minor - splitMinor),
+                ExpenseSplit(expenseId = 0L, accountId = splitAccount!!.id, amountMinor = splitMinor),
+            )
+        } else emptyList()
         _state.update { it.copy(saving = true) }
         viewModelScope.launch {
             val account = current.accounts.firstOrNull { it.id == current.selectedAccountId }
@@ -159,14 +209,24 @@ class AddViewModel(private val container: AppContainer) : ViewModel() {
                 epochDay = current.epochDay,
                 accountId = current.selectedAccountId,
                 giftCardLast4 = account?.last4 ?: "",
+                isIncome = current.isIncome,
+                splits = splits,
             )
             container.settingsRepository.setLastAccount(current.selectedAccountId)
+            container.settingsRepository.setLastCategory(current.selectedCategoryId)
             _state.update { it.copy(saving = false) }
             if (result.id > 0L) {
                 val message = if (result.isNew) {
                     container.voice.log((minor + current.epochDay).toInt())
                 } else {
                     container.voice.action((minor + current.epochDay).toInt())
+                }
+                if (result.isNew) {
+                    container.notificationRepository.add(
+                        title = if (current.isIncome) "Income recorded" else "Entry tucked in",
+                        body = message,
+                        kind = "ledger",
+                    )
                 }
                 _events.emit(AddEvent.Saved(result.isNew, message))
             } else {

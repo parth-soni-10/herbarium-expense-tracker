@@ -4,6 +4,7 @@ import android.app.Application
 import android.util.Log
 import androidx.work.Configuration
 import com.herbarium.app.di.AppContainer
+import com.herbarium.app.util.CrashRecorder
 
 class HerbariumApp : Application(), Configuration.Provider {
 
@@ -12,6 +13,7 @@ class HerbariumApp : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        CrashRecorder.install(this)
         container = AppContainer(this)
     }
 

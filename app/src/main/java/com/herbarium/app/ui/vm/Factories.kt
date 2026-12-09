@@ -35,3 +35,11 @@ fun accountsViewModelFactory(container: AppContainer) = viewModelFactory {
 fun recurringViewModelFactory(container: AppContainer) = viewModelFactory {
     initializer { RecurringViewModel(container) }
 }
+
+fun scribbleViewModelFactory(container: AppContainer) = viewModelFactory {
+    initializer { ScribbleViewModel(container) }
+}
+
+fun inboxViewModelFactory(container: AppContainer) = viewModelFactory {
+    initializer { InboxViewModel(container) }
+}

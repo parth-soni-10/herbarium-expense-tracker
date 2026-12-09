@@ -1,258 +1,62 @@
 # Herbarium
 
-A small, offline, reward-filled expense tracker for Android, themed as a cosy imperial-palace
-herb apothecary. Native Kotlin + Jetpack Compose, Room, DataStore, no network permission.
+<p align="center">
+  <img src="docs/screenshots/home.png" width="220" alt="Home screen with Maomao the mascot">
+  <img src="docs/screenshots/jars.png" width="220" alt="Medicine jars: one budget per drawer">
+  <img src="docs/screenshots/ledger.png" width="220" alt="The ledger: every entry, grouped by day">
+</p>
+<p align="center">
+  <img src="docs/screenshots/rewards.png" width="220" alt="The reward cabinet: herb points, garden and quests">
+  <img src="docs/screenshots/scribble.png" width="220" alt="Scribble: type a sentence and the entry fills itself">
+</p>
 
-- **Universal APK: 1.64 MB** — target was under 8 MB.
-- **AAB: 3.87 MB.**
-- **Cold start: 692–730 ms** on the test emulator after profile compilation; the first launch
-  after install is ~1.3 s while the runtime verifies the APK.
-- **Idle animation: 0% janky frames** at 60 Hz.
-- 1.64 MB is the R8-full-mode, resource-shrunk release build. The debug build is larger.
+My girlfriend was bored of expense trackers. Every one she tried felt like homework: grey rows,
+red numbers, and a small lecture every time she bought something nice for herself.
 
-## What is in the app
+So I made her one she would actually want to open. Herbarium is a small Android expense tracker
+that looks like a cosy apothecary. Your money lives in drawers and medicine jars. A little
+mascot called Maomao keeps you company. Saving money earns herbs, tea sets and lanterns instead
+of a scolding.
 
-**Log fast**
-- Amount → drawer → save. Quick-log chips on Home preselect a drawer, so a repeat expense is
-  three taps and typing.
-- Custom numeric keypad, date stepper, notes, instant edit and delete.
-- Eight default drawers (Food, Transport, Shopping, Bills, Fun, Health, Savings, Other) plus
-  any custom drawers you add.
+## What it feels like
 
-**Budgets as medicine jars**
-- A monthly budget per drawer, drawn as a jar that fills and drains with a spring.
-- Monthly jar on Home, a dedicated "Medicine jars" screen with sliders and quick amounts.
-- Overspending is never shamed. The mascot switches to a gentle, supportive tone.
+- **Logging takes three taps.** Pick a drawer, type the amount, tuck it in. The drawers you use
+  most sit right on Home.
+- **You can just write a sentence.** "lidl groceries 4.47 yesterday" becomes an entry with the
+  right amount, drawer, account and date. No forms, no dropdowns.
+- **Budgets are medicine jars.** Each drawer has a jar that fills and drains. You can see at a
+  glance what is left, and how much is safe to spend today.
+- **Saving is a game.** You earn herb points for logging, for streaks and for quiet days. Points
+  unlock 26 treasures: herbs, tea sets, hairpins, lanterns and little outfits for Maomao. A
+  garden of seven pots grows with your streak.
+- **Maomao is kind about it.** She reacts to what you do, and her mood follows your budget. When
+  you overspend she gets gentle, not mean. You can rename her, pick her voice and dress her up.
+- **The boring parts are handled.** Accounts and gift cards, recurring bills with reminders, a
+  monthly chart, search across every entry, JSON backup and CSV export.
+- **It is yours alone.** PIN lock, fingerprint unlock, dark mode and ten currencies.
 
-**Understand**
-- Custom Canvas donut chart of the month by drawer.
-- Custom Canvas weekly bars and a month sparkline.
-- Monthly totals, remaining budget, daily average and days left.
-- History with whole-ledger search (note or drawer), drawer filter, month filter, totals,
-  edit and delete.
+## Get it
 
-**Rewards**
-- Herb points for logging, daily first entries, streaks, quiet days and challenges.
-- Streak garden: seven pots that sprout as the streak grows.
-- 26 collectibles across herbs, tea sets, hairpins, lanterns and mascot outfits, unlocked by
-  points. All drawn as vector/Canvas art — no images.
-- 11 achievements and a rotating weekly challenge plus a monthly challenge, with claimable
-  rewards and a petal/sparkle celebration.
-- Lian, the chibi apothecary, reacts to every action with 70 encouraging lines stored in
-  `res/values/praise.xml`. Her mood (happy, proud, worried, sleepy) follows the budget.
+Download the APK from the [stable release](https://github.com/parth-soni-10/herbarium-expense-tracker/releases/tag/stable-latest)
+and open it on your phone. Android will ask once to allow installs from your browser. Herbarium
+runs on Android 7.0 and newer.
 
-**Practical**
-- Accounts and gift cards, ported from `cents.`: AIB, Revolut, Revolut Savings, Cash, and
-  Tesco/Lidl/Aldi gift cards. Balances are earned from the ledger — starts, expenses, top-ups,
-  transfers and corrections — never stored overrides.
-- Gift-card logic: top up from AIB, spend by choosing the card in Add, keep the active four
-  digits, and see loaded versus spent.
-- Recurring payments: daily, weekly, fortnightly, monthly or yearly schedules with a drawer,
-  account, next date, paid/skip/edit/remove. Marking one paid writes a normal expense and
-  advances the date.
-- Bill reminders: a 09:00 check for anything due in the next three days, with an aggregate,
-  quiet notification. Toggleable and permission-aware.
-- CSV export through the system file picker (UTF-8 with a BOM for spreadsheets).
-- Currency selector (10 currencies) applied to ledgers and account balances; light mode and
-  "night lantern" dark mode.
-- Optional PIN lock (PBKDF2-hashed, never leaves the device).
-- Optional daily reminder in Lian's voice via WorkManager, initialised on demand only.
-- Optional sample month in Settings for looking around; reset everything from the same place.
+New builds arrive inside the app: Settings → App update. Your ledger, budgets, points and
+settings stay when you update.
 
-**Privacy**
-- No analytics, ads, Firebase, network permission or accounts. Everything is Room + DataStore
-  on the device. Backups follow Android's standard cloud-backup rules for the database and
-  DataStore only.
+## Your money stays on your phone
 
-## Tech stack
+No account, no ads, no analytics, no cloud. Everything lives on the device. Automatic Android
+backup is off, so nothing leaves the phone unless you export a backup yourself. The app talks to
+GitHub only to check for a new build and to download it when you ask.
 
-- Kotlin 2.0.21, Jetpack Compose (BOM 2024.12.01), Material 3 as a foundation only.
-- compileSdk 36 / targetSdk 36 (Android 16), minSdk 24.
-- Room 2.6.1 (KSP, schema v2 with a tested 1→2 migration), Preferences DataStore,
-  WorkManager 2.10, Navigation Compose.
-- Single activity, `ViewModel` + `StateFlow`, manual dependency injection (`di/AppContainer.kt`).
-- Animations: `Animatable`, `updateTransition`, springs, Canvas. No Lottie, no chart library,
-  no image-loading library.
-- Custom shadcn-style component library in `ui/components/` (Button, Card, Input, Label,
-  Textarea, Select, Dialog, Sheet, Tabs, Switch, Checkbox, Badge, Progress, Slider, Toast,
-  Tooltip, Separator, Skeleton, Avatar). Tokens live in `ui/theme/`.
-- Original vector art: mascot `ui/art/Mascot.kt`, collectibles `ui/art/CollectibleArt.kt`,
-  jars `ui/art/Jar.kt`, garden `ui/art/Garden.kt`, charts `ui/charts/Charts.kt`,
-  celebration `ui/art/Celebration.kt`.
-- Two subsetted OFL fonts: Fredoka SemiBold (68 KB before shrinking) and Nunito Regular (28 KB).
-  See `assets-src/fonts/` for the source variable fonts and subsetting notes.
+Read [PRIVACY.md](PRIVACY.md) for the details.
 
-## Project layout
+## Small print
 
-```
-app/src/main/java/com/herbarium/app/
-  data/db        Room entities, DAOs, database + seed, 1→2 account migration
-  data/prefs     DataStore settings, PIN hashing, bill-reminder toggle
-  data/repo      expenses/categories, accounts/moves, recurring, rewards, CSV export
-  domain         immutable models, aggregation, account maths, rewards catalogue, recurrence
-  ui/components  in-house shadcn-style design system
-  ui/theme       Apothecary palette, typography, shapes
-  ui/screens     home, add, history, budget, accounts, recurring, rewards, settings, lock
-  ui/art         Canvas mascot, jars, garden, charts, confetti, collectibles
-  ui/nav         bottom bar + NavHost
-  ui/vm          screen ViewModels and factories
-  work           WorkManager daily nudge + due-bill reminder
-baselineprofile/  BaselineProfileGenerator (startup + interaction profile)
-macrobenchmark/   cold-start and frame-timing benchmarks
-```
-
-## Repository workflow
-
-- **`main` is the stable product.** Every push to `main` runs the Android workflow, builds the
-  debug + signed release APK and AAB, and updates the `stable-latest` GitHub Release with
-  `herbarium-stable.apk` and `herbarium-stable.aab`.
-- **`develop` is the working branch** (and holds the archived parallel draft in `attic/`).
-  Feature work lands there first.
-- `main` is protected: pull requests are required, the `build` check must pass, force pushes
-  and branch deletion are disabled. Direct pushes, admins included, are blocked.
-- Add `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` as repository secrets
-  to have CI sign the stable APK with your release key. Without them the release build is signed
-  with the debug key and remains installable, but is not Play-uploadable.
-
-## Build
-
-Requirements: JDK 17 or 21, Android SDK platform 36 + build-tools 35.0.0.
-No Android Studio is required.
-
-```bash
-# debug
-./gradlew :app:assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-
-# release (signed, minified, resource-shrunk)
-./gradlew :app:assembleRelease
-# signed APK: app/build/outputs/apk/release/app-release.apk
-# bundle:     app/build/outputs/bundle/release/app-release.aab
-```
-
-The release build uses `keystore.properties` when present. Copy
-`keystore.properties.example` and create your own key:
-
-```bash
-keytool -genkeypair -v -keystore keystore/herbarium-release.jks -alias herbarium \
-  -keyalg RSA -keysize 2048 -validity 10000
-```
-
-Without a keystore the release build falls back to the debug signing config so it still
-installs locally. For Play, always use your own release key.
-
-Check the size:
-
-```bash
-ls -lh app/build/outputs/apk/release/app-release.apk
-# or on Windows
-Get-Item app/build/outputs/apk/release/app-release.apk | Select-Object Length
-# aapt2 dump badging also prints the package/SDK metadata
-```
-
-### CI
-
-`.github/workflows/android.yml` builds the debug + release APK and AAB, reports sizes and uploads
-artifacts. It uses these optional repository secrets for release signing:
-
-`KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
-
-## Performance
-
-### What the app does
-
-- Pins the window to the fastest supported display mode at startup
-  (`preferredDisplayModeId`, `preferredRefreshRate`) and asks for the max frame rate from the
-  window surface while a celebration runs (API 30+, via
-  `View.setRequestedFrameRate` — the public surface equivalent of `Surface.setFrameRate`).
-  It degrades silently to 60 Hz panels and needs no special permissions.
-- Animation progress is read in draw/layer phase (`graphicsLayer`, `drawBehind`, Canvas), not
-  composition. Charts, jars, garden, confetti and mascot do not recompose per frame.
-- All Room, DataStore warm-up, CSV and aggregation work is off the main thread.
-- Lists use stable keys; screen models are `@Immutable`; heavy colours/particles are remembered.
-- Debug builds show a Choreographer-backed FPS/jank overlay in the top-left.
-- R8 full mode, resource shrinking, strong skipping (Kotlin 2.x default), no vector-drawable
-  support library, two subsetted fonts, no bitmap assets.
-- WorkManager's startup initializer is removed from the manifest; it initialises only when the
-  user enables reminders. The splash is released on the first drawn frame, so Room and DataStore
-  warm-up never stretches the launch; the dashboard shows its themed skeleton instead.
-- The manifest explicitly drops `ACCESS_NETWORK_STATE` and `FOREGROUND_SERVICE` that WorkManager
-  would otherwise merge in. The shipped permissions are notifications, wake lock, boot-received
-  and the app's own dynamic-receiver permission — there is no internet permission.
-
-### Benchmark modules
-
-```bash
-# Generate a fresh baseline + startup profile on a connected device/emulator
-./gradlew :app:generateBaselineProfile
-
-# Cold start and frame timing
-./gradlew :macrobenchmark:connectedBenchmarkAndroidTest
-```
-
-The app also ships the generated baseline + startup profiles (2 MB of human-readable rules,
-compiled to a 7.4 KB `assets/dexopt/baseline.prof`). Generated profile sources live in
-`app/src/release/generated/baselineProfiles/` so CI builds are deterministic.
-
-### Build stages
-
-| Stage | Scope | Release APK | Frame result |
-|---|---|---|---|
-| 1 — MVP | design system, logging, drawers, budgets, streaks, praise | 1.50 MB | idle 0%; 60 Hz Home scroll ≈2.2% janky |
-| 2 — rewards | garden, collectibles, achievements, challenges, petals | 1.60 MB | same layout; no new per-frame state |
-| 3 — money & bills | AIB/accounts, gift cards, transfers, recurring, reminders | **1.64 MB** | idle 0%; Home scroll 2.16%, Settings 3.15% at 60 Hz |
-
-Device: Pixel 6 AVD, Android 15 (API 35), WHPX, host GTX 1650, 60 Hz only.
-Release: **1.64 MB APK / 3.87 MB AAB**; cold start **692 / 730 ms** after AOT;
-idle **0 / 127** janky frames; Home scroll **4 / 185** janky (P50 21 ms); Settings scroll
-**4 / 127** janky (P50 17 ms).
-
-The 60 Hz emulator is the bottleneck: a trivial Settings scroll is also close to the 16.6 ms
-budget, and idle animation is clean. On real 120 Hz hardware the draw work is the same but the
-panel deadline is 8.3 ms; the strongest evidence for the target is the macrobenchmark module,
-which should be run on a 120 Hz device. `frameOverrunMs` above 0 is a missed 8.3 ms deadline.
-The <1% jank goal was **not** reached on this 60 Hz software-emulated environment; it is the one
-target that needs a physical 120 Hz device to be measured honestly.
-
-The 60 Hz emulator is the bottleneck: a trivial Settings scroll is also close to the 16.6 ms
-budget, and idle animation is clean. On real 120 Hz hardware the draw work is the same but the
-panel deadline is 8.3 ms; the strongest evidence for the target is the macrobenchmark module,
-which should be run on a 120 Hz device. `frameOverrunMs` above 0 is a missed 8.3 ms deadline.
-The <1% jank goal was **not** reached on this 60 Hz software-emulated environment; it is the one
-target that needs a physical 120 Hz device to be measured honestly.
-
-## Custom artwork
-
-Everything is drawn from code, so nothing needs re-exporting:
-
-- **Mascot** — `ui/art/Mascot.kt`. Colours and shapes are local `Color` constants and Canvas
-  primitives. Change hair, robe, flower and satchel shapes there.
-- **Collectibles** — `ui/art/CollectibleArt.kt`, one `DrawScope` function per kind plus tier
-  colours. Gallery data is `domain/Rewards.kt`.
-- **Icons / launcher** — `res/drawable/ic_launcher_foreground.xml`, `ic_splash.xml`,
-  `ic_notification.xml`, `ic_launcher_mono.xml`. Keep them vector.
-- **Palette and type** — `ui/theme/ApothecaryColors.kt` and `ui/theme/Theme.kt`.
-- **Fonts** — replace `res/font/fredoka.ttf` and `nunito.ttf`. They must stay small; the source
-  variable fonts and the `pyftsubset` recipe are in `assets-src/fonts/`.
-- **Praise lines** — `res/values/praise.xml` (8 arrays, 70 lines). Add lines freely; the
-  selector is deterministic per seed.
-
-Do not add copyrighted artwork. The mascot, jars, lanterns, collectibles, charts and confetti
-in this repository are original Canvas drawings created for this project.
-
-## Notes
-
-- **Accounts and gift cards**: balances are derived, not stored. An expense debits its account;
-  a transfer moves money between accounts without touching spending; a correction is one
-  `ADJUST` move. Gift cards add `loaded`/`spent` totals and an active-card suffix. Existing
-  v1 expenses migrate to AIB, exactly as `cents.` treats old untagged rows.
-- **Recurring**: schedules are local rows. Paying writes an expense through the same repository
-  as manual entry (points, budget and balance all update) and moves `nextEpochDay` past the paid
-  date. Bill reminders run daily at 09:00 and only notify when something is due within 3 days.
-- The theme is *inspired* by the cosy apothecary mood of "The Apothecary Diaries"; no assets,
-  characters or names from that work are used. Lian is an original character.
-- Fonts: Fredoka and Nunito, SIL Open Font License. Sources and subsetting instructions in
-  `assets-src/fonts/README.md`; licence texts in `assets-src/fonts/OFL-*.txt`.
-- See `LICENSES.md` for third-party notices.
-- The `attic/` folder contains an earlier parallel draft of screens/VMs kept for reference. It is
-  outside the source set and not shipped.
+- The mood is inspired by *The Apothecary Diaries*. Maomao is fan art, drawn from scratch in
+  code. No official artwork is used.
+- Built with Kotlin and Jetpack Compose. Every illustration, jar, chart and flower is drawn in
+  code, so the whole app is about 2.3 MB.
+- Fonts: Fredoka and Nunito, under the SIL Open Font License. See [LICENSES.md](LICENSES.md).
+- Release notes live in [CHANGELOG.md](CHANGELOG.md).

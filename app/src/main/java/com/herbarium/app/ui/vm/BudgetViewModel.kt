@@ -71,10 +71,29 @@ class BudgetViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun restoreDefaultDrawers() {
+        viewModelScope.launch {
+            val names = container.expenseRepository.restoreDefaultDrawers()
+            _events.emit(
+                when {
+                    names.isEmpty() -> "Every default drawer is already here."
+                    names.size == 1 -> "${names.first()} is back. Nothing else moved."
+                    else -> "${names.size} drawers are back. Nothing else moved."
+                },
+            )
+        }
+    }
+
     fun deleteCategory(categoryId: Long) {
         viewModelScope.launch {
-            container.expenseRepository.deleteCategory(categoryId)
-            _events.emit("Drawer removed. Entries tucked into Other.")
+            val newHome = container.expenseRepository.deleteCategory(categoryId)
+            _events.emit(
+                if (newHome == null) {
+                    "One drawer stays. It catches everything else."
+                } else {
+                    "Drawer removed. Entries tucked into $newHome."
+                },
+            )
         }
     }
 }

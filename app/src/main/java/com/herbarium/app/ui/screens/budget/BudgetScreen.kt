@@ -18,8 +18,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,9 +43,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.herbarium.app.di.AppContainer
 import com.herbarium.app.domain.Category
+import com.herbarium.app.domain.DEFAULT_DRAWERS
+import com.herbarium.app.domain.missingDefaultDrawers
+import com.herbarium.app.domain.newHomeFor
 import com.herbarium.app.ui.art.MedicineJar
 import com.herbarium.app.ui.common.HerbTopBar
 import com.herbarium.app.ui.common.StatPill
+import com.herbarium.app.ui.common.StatPillRow
 import com.herbarium.app.ui.common.paletteColor
 import com.herbarium.app.ui.components.ButtonSize
 import com.herbarium.app.ui.components.ButtonVariant
@@ -97,12 +106,40 @@ fun BudgetScreen(container: AppContainer, onBack: () -> Unit) {
                 )
             },
         )
+        val missingDefaults = missingDefaultDrawers(state.categories.mapTo(HashSet()) { it.id })
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "summary") { BudgetSummary(state) }
+            if (missingDefaults.isNotEmpty()) {
+                item(key = "restore") {
+                    Column {
+                        HerbButton(
+                            text = if (missingDefaults.size == 1) {
+                                "Bring back 1 default drawer"
+                            } else {
+                                "Bring back ${missingDefaults.size} default drawers"
+                            },
+                            onClick = { vm.restoreDefaultDrawers() },
+                            variant = ButtonVariant.Ghost,
+                            size = ButtonSize.Md,
+                            leadingEmoji = "🩹",
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            text = "It returns with its starting budget. Entries stay where they are.",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.mutedForeground,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
             item(key = "label") {
                 Text(
                     text = "The drawers",
@@ -114,13 +151,15 @@ fun BudgetScreen(container: AppContainer, onBack: () -> Unit) {
             items(state.categories, key = { it.id }) { category ->
                 val jar = state.jars.firstOrNull { it.category.id == category.id }
                 val spent = state.spends.firstOrNull { it.category.id == category.id }?.spentMinor ?: 0L
-                BudgetRow(
-                    category = category,
-                    spentMinor = spent,
-                    fraction = jar?.fraction ?: 0f,
-                    currency = state.currency,
-                    onClick = { editing = category },
-                )
+                SwipeToDeleteDrawer(onDelete = { deleting = category }) {
+                    BudgetRow(
+                        category = category,
+                        spentMinor = spent,
+                        fraction = jar?.fraction ?: 0f,
+                        currency = state.currency,
+                        onClick = { editing = category },
+                    )
+                }
             }
             item(key = "add") {
                 HerbButton(
@@ -145,12 +184,10 @@ fun BudgetScreen(container: AppContainer, onBack: () -> Unit) {
                 vm.setBudget(edit.id, minor)
                 editing = null
             },
-            onDelete = if (edit.isCustom) {
-                {
-                    editing = null
-                    deleting = edit
-                }
-            } else null,
+            onDelete = {
+                editing = null
+                deleting = edit
+            },
         )
     }
 
@@ -177,16 +214,29 @@ fun BudgetScreen(container: AppContainer, onBack: () -> Unit) {
                 deleting = null
             },
         ) {
+            val newHome = newHomeFor(state.categories, deleteTarget.id)
             Text(
                 text = "${deleteTarget.emoji} ${deleteTarget.name}",
                 style = MaterialTheme.typography.bodyLarge,
                 color = colors.foreground,
             )
             Text(
-                text = "Any entries inside will move to Other. Nothing is lost.",
+                text = if (newHome == null) {
+                    "This is the only drawer, so it stays. Add another one first."
+                } else {
+                    "Anything inside will move to ${newHome.emoji} ${newHome.name}. Nothing is lost."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.mutedForeground,
             )
+            if (DEFAULT_DRAWERS.any { it.id == deleteTarget.id }) {
+                Text(
+                    text = "A default drawer can come back on this page.",
+                    modifier = Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.mutedForeground,
+                )
+            }
         }
     }
 }
@@ -213,7 +263,12 @@ private fun BudgetSummary(state: BudgetUiState) {
                 )
                 Text(
                     text = if (stats.budgetMinor > 0) {
-                        "of ${Money.format(stats.budgetMinor, state.currency)} across ${state.categories.size} drawers"
+                        "of ${Money.format(stats.budgetMinor, state.currency)} across " +
+                            if (state.categories.size == 1) {
+                                "1 drawer"
+                            } else {
+                                "${state.categories.size} drawers"
+                            }
                     } else {
                         "No budgets yet. Set one for any drawer."
                     },
@@ -232,13 +287,63 @@ private fun BudgetSummary(state: BudgetUiState) {
         Spacer(Modifier.height(12.dp))
         Progress(fraction = fraction)
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatPill(
-                "🍶",
-                "${Money.formatShort(stats.remainingMinor.coerceAtLeast(0), state.currency)} left",
-            )
-            StatPill("🗓", "${stats.daysLeft} days")
-        }
+        StatPillRow(
+            listOf(
+                "🍶" to "${Money.formatShort(stats.remainingMinor.coerceAtLeast(0), state.currency)} left",
+                "🗓" to if (stats.daysLeft == 1) "1 day" else "${stats.daysLeft} days",
+            ),
+        )
+    }
+}
+
+/**
+ * Swipe a drawer either way to ask about removing it. The row springs back while
+ * the question is open.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeToDeleteDrawer(
+    onDelete: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val colors = herb
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value != SwipeToDismissBoxValue.Settled) onDelete()
+            false
+        },
+        positionalThreshold = { distance -> distance * 0.35f },
+    )
+    SwipeToDismissBox(
+        state = dismissState,
+        enableDismissFromStartToEnd = true,
+        enableDismissFromEndToStart = true,
+        backgroundContent = {
+            val fromStart = dismissState.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(colors.destructive)
+                    .clearAndSetSemantics { },
+                contentAlignment = if (fromStart) Alignment.CenterStart else Alignment.CenterEnd,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 22.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("🗑", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = "Remove",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.destructiveForeground,
+                    )
+                }
+            }
+        },
+    ) {
+        content()
     }
 }
 
@@ -327,7 +432,7 @@ private fun BudgetEditorDialog(
     currency: Currency,
     onDismiss: () -> Unit,
     onSave: (Long) -> Unit,
-    onDelete: (() -> Unit)?,
+    onDelete: () -> Unit,
 ) {
     val colors = herb
     var text by remember(category.id, category.budgetMinor) {
@@ -374,18 +479,16 @@ private fun BudgetEditorDialog(
             },
             valueRange = 0f..10_000_000f,
         )
-        if (onDelete != null) {
-            Text(
-                text = "Remove this drawer",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onDelete)
-                    .padding(vertical = 6.dp),
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.destructive,
-                textAlign = TextAlign.End,
-            )
-        }
+        Text(
+            text = "Remove this drawer",
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onDelete)
+                .padding(vertical = 6.dp),
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.destructive,
+            textAlign = TextAlign.End,
+        )
     }
 }
 

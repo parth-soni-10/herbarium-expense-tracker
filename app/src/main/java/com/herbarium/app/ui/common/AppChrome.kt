@@ -2,7 +2,10 @@ package com.herbarium.app.ui.common
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -18,7 +21,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.herbarium.app.ui.components.Chevron
 import com.herbarium.app.ui.components.ChevronDirection
@@ -37,6 +43,24 @@ fun StatPill(emoji: String, text: String) {
     StatChip(emoji = emoji, text = text, tint = herb.primary)
 }
 
+/**
+ * Pills that wrap onto a new line instead of squeezing on narrow screens.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun StatPillRow(
+    pills: List<Pair<String, String>>,
+    modifier: Modifier = Modifier,
+) {
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        pills.forEach { (emoji, label) -> StatPill(emoji, label) }
+    }
+}
+
 @Composable
 fun StatChip(
     emoji: String,
@@ -51,8 +75,15 @@ fun StatChip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(emoji, style = MaterialTheme.typography.labelSmall)
-        Text(text, style = MaterialTheme.typography.labelSmall, color = tint)
+        Text(emoji, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = tint,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -131,53 +162,98 @@ fun EmptyBlock(
     }
 }
 
+/**
+ * True when [width] is too tight for a single row at the current font scale.
+ * Bigger text needs more room, so the threshold grows with it.
+ */
+@Composable
+fun isTightWidth(width: Dp, base: Dp = 330.dp): Boolean {
+    val fontScale = LocalDensity.current.fontScale.coerceIn(1f, 2f)
+    return width < base * fontScale
+}
+
 /** Screen header with optional back button and trailing actions. */
 @Composable
 fun HerbTopBar(
     title: String,
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
-    actions: @Composable RowScope.() -> Unit = {},
+    actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    Row(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .statusBarsPadding(),
     ) {
-        if (onBack != null) {
-            RoundIconButton(
-                onClick = onBack,
-                size = 38.dp,
-                background = herb.card,
-            ) {
-                Chevron(
-                    direction = ChevronDirection.Left,
-                    color = herb.foreground,
-                    size = 14.dp,
-                )
+        val narrow = isTightWidth(maxWidth)
+        val back: @Composable () -> Unit = {
+            if (onBack != null) {
+                RoundIconButton(
+                    onClick = onBack,
+                    size = 38.dp,
+                    background = herb.card,
+                    contentDescription = "Back",
+                ) {
+                    Chevron(
+                        direction = ChevronDirection.Left,
+                        color = herb.foreground,
+                        size = 14.dp,
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
             }
-            Spacer(Modifier.width(10.dp))
         }
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall,
-                color = herb.foreground,
-            )
-            if (subtitle != null) {
+        val heading: @Composable RowScope.() -> Unit = {
+            Column(Modifier.weight(1f)) {
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = herb.mutedForeground,
+                    text = title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = herb.foreground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = herb.mutedForeground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        val actionsBlock: (@Composable () -> Unit)? = actions?.let { block ->
+            {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = block,
                 )
             }
         }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            content = actions,
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                back()
+                heading()
+                if (!narrow && actionsBlock != null) actionsBlock()
+            }
+            if (narrow && actionsBlock != null) {
+                // On a small phone the actions go under the title, so neither is squeezed.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    actionsBlock()
+                }
+            }
+        }
     }
 }

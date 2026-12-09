@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Herbarium privacy policy</title>
+<style>
+  :root { color-scheme: light; }
+  body {
+    margin: 0;
+    padding: 24px 18px 48px;
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 17px;
+    line-height: 1.55;
+    color: #2b2320;
+    background: #fdf7f1;
+  }
+  main { max-width: 680px; margin: 0 auto; }
+  h1 { font-size: 1.7rem; line-height: 1.2; margin: 0 0 4px; }
+  h2 { font-size: 1.15rem; margin: 28px 0 8px; }
+  p, li { margin: 0 0 10px; }
+  ul { padding-left: 22px; }
+  .updated { color: #6d5f57; font-size: 0.95rem; margin-bottom: 28px; }
+  .note { border-left: 4px solid #b5774a; padding: 2px 0 2px 12px; color: #4a3d36; }
+  a { color: #8a4b24; }
+  @media print {
+    body { background: #fff; font-size: 12pt; }
+    a { color: #000; text-decoration: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Herbarium privacy policy</h1>
+  <p class="updated">Last updated: 9 December 2026</p>
+
+  <p>Herbarium is a small expense tracker for Android. Your ledger stays on your
+  phone. There is no account, no sign-in and no cloud service.</p>
+
+  <h2>What the app stores</h2>
+  <ul>
+    <li>Entries, budgets, accounts, recurring bills, points and settings live in a
+      local database and local settings files on your device.</li>
+    <li>Herbarium does not send this information anywhere. It has no analytics,
+      no advertising, no tracking tools and no third-party crash service.</li>
+    <li>If a PIN or fingerprint lock is on, the PIN is stored as a salted hash on
+      the device. Fingerprint data is held by Android and never given to the app.</li>
+  </ul>
+
+  <h2>Network use</h2>
+  <ul>
+    <li>The app contacts GitHub in two cases only: to ask whether a newer stable
+      build exists, and to download that build when you choose to install it.
+      The requests go to <code>api.github.com</code> and <code>github.com</code>.
+      GitHub can see your IP address, as with any web request. No account or
+      token is used.</li>
+    <li>No entry, backup, setting or identifier is sent to GitHub. The update
+      check compares version numbers only.</li>
+    <li>A downloaded update file is kept in the app's private cache. It is
+      deleted after a successful install, and stale files are removed later.</li>
+  </ul>
+
+  <h2>Backups and exports</h2>
+  <ul>
+    <li>Backups and CSV exports happen only when you pick a destination with
+      Android's file picker. Herbarium never chooses a destination itself.</li>
+    <li>A backup import reads only the file you pick.</li>
+    <li>Automatic Android backup is turned off. An older version of Herbarium may
+      have copied a backup to your phone's backup service before this change.
+      You can delete that old copy in your phone's backup settings, for example
+      Google Drive → Backups.</li>
+  </ul>
+
+  <h2>Notifications</h2>
+  <p>Reminders are made on the phone. Their text stays on the device.</p>
+
+  <h2>Crash notes</h2>
+  <p>If the app stops with an error, it saves a short note on the phone: the time,
+  the app version, the phone model and the error text. The note is never sent
+  automatically. You can read, share or delete it in Settings. It leaves the
+  phone only if you choose to share it.</p>
+
+  <h2>Deleting your data</h2>
+  <p>Removing the app removes its database and settings from the device. Export a
+  JSON backup first if you want to keep the ledger.</p>
+
+  <h2>Children</h2>
+  <p>Herbarium is a general-purpose money tool and does not collect personal data
+  from anyone, including children.</p>
+
+  <h2>Changes to this policy</h2>
+  <p>If this policy changes, the new text appears on this page with a new date.</p>
+
+  <h2>Contact</h2>
+  <p class="note">Questions about privacy? Open an issue at
+  <a href="https://github.com/parth-soni-10/herbarium-expense-tracker/issues">github.com/parth-soni-10/herbarium-expense-tracker/issues</a>.</p>
+</main>
+</body>
+</html>

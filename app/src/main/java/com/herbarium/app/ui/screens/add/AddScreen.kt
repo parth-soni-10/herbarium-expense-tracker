@@ -57,7 +57,11 @@ import com.herbarium.app.ui.components.ButtonSize
 import com.herbarium.app.ui.components.Chevron
 import com.herbarium.app.ui.components.ChevronDirection
 import com.herbarium.app.ui.components.HerbButton
+import com.herbarium.app.ui.components.HerbSwitch
+import com.herbarium.app.ui.components.Input
+import com.herbarium.app.ui.components.Label
 import com.herbarium.app.ui.components.LocalToaster
+import com.herbarium.app.ui.components.Select
 import com.herbarium.app.ui.components.Separator
 import com.herbarium.app.ui.components.StickerChip
 import com.herbarium.app.ui.components.Textarea
@@ -151,6 +155,64 @@ fun AddScreen(
                         selected = account.id == state.selectedAccountId,
                         accent = if (account.isGiftCard) colors.accent else colors.primary,
                         onClick = { vm.selectAccount(account.id) },
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StickerChip(
+                    text = "Expense",
+                    emoji = "🧾",
+                    selected = !state.isIncome,
+                    accent = colors.primary,
+                    onClick = { if (state.isIncome) vm.toggleIncome() },
+                )
+                StickerChip(
+                    text = "Income",
+                    emoji = "🌾",
+                    selected = state.isIncome,
+                    accent = colors.success,
+                    onClick = { if (!state.isIncome) vm.toggleIncome() },
+                )
+            }
+            if (!state.isIncome) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Split across two accounts",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.foreground,
+                        )
+                        Text(
+                            if (state.splitEnabled) "The second account takes its own leg." else "One account pays the whole entry.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.mutedForeground,
+                        )
+                    }
+                    HerbSwitch(checked = state.splitEnabled, onCheckedChange = { vm.toggleSplit() })
+                }
+                if (state.splitEnabled) {
+                    Spacer(Modifier.height(8.dp))
+                    Label("Second account")
+                    Select(
+                        items = state.accounts.filter { it.id != state.selectedAccountId },
+                        selected = state.accounts.firstOrNull { it.id == state.splitAccountId },
+                        onSelect = { vm.selectSplitAccount(it.id) },
+                        labelOf = { it.name },
+                        leadingEmojiOf = { accountEmoji(it) },
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Input(
+                        value = state.splitAmountText,
+                        onValueChange = vm::setSplitAmount,
+                        placeholder = "Amount from the second account",
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
+                        leading = { Text(state.currency.symbol, color = colors.mutedForeground) },
                     )
                 }
             }

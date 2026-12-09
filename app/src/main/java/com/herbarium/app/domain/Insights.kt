@@ -24,6 +24,7 @@ fun ExpenseEntity.toDomain() = Expense(
     createdAt = createdAt,
     accountId = accountId,
     giftCardLast4 = giftCardLast4,
+    isIncome = isIncome,
 )
 
 fun Expense.toUi(category: Category?) = ExpenseUi(
@@ -43,7 +44,7 @@ object Insights {
 
     fun spentInRange(expenses: List<Expense>, start: Long, endExclusive: Long): Long {
         var total = 0L
-        for (e in expenses) if (e.epochDay >= start && e.epochDay < endExclusive) total += e.amountMinor
+        for (e in expenses) if (!e.isIncome && e.epochDay >= start && e.epochDay < endExclusive) total += e.amountMinor
         return total
     }
 
@@ -63,7 +64,7 @@ object Insights {
         val totals = HashMap<Long, Long>(categories.size)
         var grand = 0L
         for (e in expenses) {
-            if (e.epochDay in start until endExclusive) {
+            if (!e.isIncome && e.epochDay in start until endExclusive) {
                 totals[e.categoryId] = (totals[e.categoryId] ?: 0L) + e.amountMinor
                 grand += e.amountMinor
             }
@@ -87,7 +88,7 @@ object Insights {
     ): List<BudgetJar> {
         val spent = HashMap<Long, Long>()
         for (e in expenses) {
-            if (e.epochDay in start until endExclusive) {
+            if (!e.isIncome && e.epochDay in start until endExclusive) {
                 spent[e.categoryId] = (spent[e.categoryId] ?: 0L) + e.amountMinor
             }
         }
@@ -107,7 +108,7 @@ object Insights {
         val totals = LongArray(7)
         for (e in expenses) {
             val index = (e.epochDay - start).toInt()
-            if (index in 0..6) totals[index] += e.amountMinor
+            if (!e.isIncome && index in 0..6) totals[index] += e.amountMinor
         }
         val peak = max(1L, totals.maxOrNull() ?: 1L)
         return List(7) { i ->
@@ -126,7 +127,7 @@ object Insights {
         val totals = LongArray(days)
         for (e in expenses) {
             val index = (e.epochDay - start).toInt()
-            if (index in 0 until days) totals[index] += e.amountMinor
+            if (!e.isIncome && index in 0 until days) totals[index] += e.amountMinor
         }
         val peak = max(1L, totals.maxOrNull() ?: 1L)
         return List(days) { i ->
@@ -164,7 +165,7 @@ object Insights {
         val yesterday = today - 1
         if (yesterday < start) return 0
         val spendDays = HashSet<Long>()
-        for (e in expenses) if (e.epochDay in start..yesterday) spendDays += e.epochDay
+        for (e in expenses) if (!e.isIncome && e.epochDay in start..yesterday) spendDays += e.epochDay
         var count = 0
         var day = start
         while (day <= yesterday) {
