@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -79,6 +80,7 @@ import com.herbarium.app.ui.theme.herb
 import com.herbarium.app.ui.vm.SettingsEvent
 import com.herbarium.app.ui.vm.SettingsViewModel
 import com.herbarium.app.ui.vm.settingsViewModelFactory
+import com.herbarium.app.util.CrashRecorder
 import com.herbarium.app.util.Currency
 import com.herbarium.app.util.Dates
 
@@ -483,6 +485,59 @@ fun SettingsScreen(
                 }
             }
 
+            item(key = "crashes") {
+                SettingsSection(title = "Crash notes") {
+                    var crashNote by remember { mutableStateOf(CrashRecorder.read(context)) }
+                    Text(
+                        "Kept on this phone only. Herbarium sends nothing.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.mutedForeground,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                    val note = crashNote
+                    if (note == null) {
+                        Text(
+                            "No crash notes. That is good news.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.mutedForeground,
+                        )
+                    } else {
+                        Text(
+                            text = crashSummary(note),
+                            modifier = Modifier.padding(bottom = 8.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.foreground,
+                            maxLines = 6,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Separator(Modifier.padding(vertical = 8.dp))
+                        SettingsActionRow(
+                            title = "Share crash note",
+                            subtitle = "Sends the text to an app you pick",
+                        ) {
+                            val share = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "Herbarium crash note")
+                                putExtra(Intent.EXTRA_TEXT, note)
+                            }
+                            runCatching {
+                                context.startActivity(
+                                    Intent.createChooser(share, "Herbarium crash note"),
+                                )
+                            }
+                        }
+                        Separator(Modifier.padding(vertical = 8.dp))
+                        SettingsActionRow(
+                            title = "Clear crash note",
+                            subtitle = "Forgets the last crash on this phone",
+                        ) {
+                            CrashRecorder.clear(context)
+                            crashNote = null
+                        }
+                    }
+                }
+            }
+
             item(key = "update") {
                 SettingsSection(title = "App update") {
                     UpdatePanel(container = container, state = updateState)
@@ -883,6 +938,24 @@ private fun RemovePinDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) 
             visualTransformation = PasswordVisualTransformation(),
         )
     }
+}
+
+private fun crashSummary(note: String): String {
+    val lines = note.lineSequence().filter { it.isNotBlank() }.toList()
+    val whenLine = lines.firstOrNull { it.startsWith("When:") }
+        ?.removePrefix("When:")
+        ?.trim()
+    val errorLine = lines.firstOrNull { line ->
+        (line.contains("Exception") || line.contains("Error")) &&
+            (line.startsWith("java.") || line.startsWith("android.") || line.startsWith("kotlin."))
+    }
+    return buildString {
+        if (whenLine != null) append("Last crash: $whenLine")
+        if (errorLine != null) {
+            if (isNotEmpty()) append('\n')
+            append(errorLine)
+        }
+    }.ifBlank { note.take(240) }
 }
 
 private fun hourLabel(hour: Int): String {

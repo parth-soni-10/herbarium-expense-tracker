@@ -2,7 +2,7 @@ name: Android build
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
   workflow_dispatch:
 
@@ -68,8 +68,8 @@ jobs:
             echo "::warning::KEYSTORE_BASE64 is not set. This build uses a debug key. Never publish it, because it cannot update an installed app."
           fi
 
-      - name: Build debug, release APK and AAB
-        run: ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease --stacktrace
+      - name: Build debug, preview, release APK and AAB
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assemblePreview :app:assembleRelease :app:bundleRelease --stacktrace
 
       - name: Report APK sizes
         run: |
@@ -82,7 +82,9 @@ jobs:
           APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
           VERSION_CODE=$("$AAPT" dump badging "$APK" | awk -F"'" '/versionCode=/{for (i=1; i<NF; i++) if ($i ~ /versionCode=/) { print $(i+1); exit }}')
           test -n "$VERSION_CODE"
-          echo '{"versionCode": '"$VERSION_CODE"'}' > version.json
+          NOTES=$(cat release-notes.txt 2>/dev/null || true)
+          jq -n --argjson versionCode "$VERSION_CODE" --arg notes "$NOTES" \
+            '{versionCode: $versionCode, notes: $notes}' > version.json
           cat version.json
 
       - name: Upload APK
@@ -91,6 +93,7 @@ jobs:
           name: herbarium-apk
           path: |
             app/build/outputs/apk/release/*.apk
+            app/build/outputs/apk/preview/*.apk
             app/build/outputs/apk/debug/*.apk
 
       - name: Upload AAB
@@ -148,3 +151,30 @@ jobs:
           gh release upload stable-latest herbarium-stable.apk --repo "$GITHUB_REPOSITORY" --clobber
           gh release upload stable-latest herbarium-stable.aab --repo "$GITHUB_REPOSITORY" --clobber
           gh release upload stable-latest version.json --repo "$GITHUB_REPOSITORY" --clobber
+
+  preview-release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download APK artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: herbarium-apk
+          path: artifacts/apk
+
+      - name: Publish preview GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK=$(find artifacts/apk -name 'app-preview.apk' | head -n 1)
+          test -n "$APK"
+          cp "$APK" herbarium-preview.apk
+          gh release view preview-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create preview-latest --repo "$GITHUB_REPOSITORY" \
+              --title "Herbarium preview" \
+              --prerelease \
+              --notes "Automatic build of the develop branch. It installs beside the stable app under the id com.herbarium.app.preview. Install the APK by hand."
+          gh release upload preview-latest herbarium-preview.apk --repo "$GITHUB_REPOSITORY" --clobber

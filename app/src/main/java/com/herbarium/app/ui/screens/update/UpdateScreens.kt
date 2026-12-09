@@ -166,6 +166,14 @@ internal fun UpdateGateContent(
                             variant = BadgeVariant.Outline,
                         )
                     }
+                    if (pending.release.notes.isNotBlank()) {
+                        Text(
+                            text = pending.release.notes,
+                            modifier = Modifier.padding(top = 6.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.foreground,
+                        )
+                    }
                     Text(
                         text = "Updates have been waiting for a week. Install this build to continue.",
                         modifier = Modifier.padding(top = 6.dp),
@@ -223,6 +231,24 @@ internal fun UpdatePanelContent(
     onOpenPage: () -> Unit,
 ) {
     val colors = herb
+    if (BuildConfig.PREVIEW) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "Current build",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.foreground,
+            )
+            Badge(text = "v${BuildConfig.VERSION_NAME}", variant = BadgeVariant.Outline)
+        }
+        Text(
+            text = UpdatePolicy.PREVIEW_NOTICE,
+            modifier = Modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.mutedForeground,
+        )
+        return
+    }
     val pending = state.pending
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -246,6 +272,14 @@ internal fun UpdatePanelContent(
             style = MaterialTheme.typography.bodySmall,
             color = colors.foreground,
         )
+        if (pending.release.notes.isNotBlank()) {
+            Text(
+                text = pending.release.notes,
+                modifier = Modifier.padding(top = 2.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.mutedForeground,
+            )
+        }
         Text(
             text = deadlineText(state, pending),
             modifier = Modifier.padding(top = 2.dp),

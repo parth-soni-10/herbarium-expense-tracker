@@ -159,6 +159,27 @@ class UpdatePolicyTest {
     }
 
     @Test
+    fun readsTheUserFacingNotes() {
+        val version = ReleaseJson.parseVersion(
+            """{"versionCode":8,"notes":"A calmer week.\nFaster start."}""",
+        )
+        assertEquals(8L, version?.versionCode)
+        assertEquals("A calmer week.\nFaster start.", version?.notes)
+        assertNull(ReleaseJson.parseVersion("""{"notes":"no code"}"""))
+        assertEquals("", ReleaseJson.parseVersion("""{"versionCode":8}""")?.notes)
+    }
+
+    @Test
+    fun notesReachTheReleaseAndSurviveTheCache() {
+        val release = (
+            ReleaseJson.check(candidate(), 5L, 4L, notes = "A calmer week.")
+                as ReleaseCheck.Available
+            ).release
+        assertEquals("A calmer week.", release.notes)
+        assertEquals(release, ReleaseInfo.fromJson(release.toJson()))
+    }
+
+    @Test
     fun cachedReleaseRoundTripsThroughJson() {
         val check = ReleaseJson.check(candidate(), 5L, 4L) as ReleaseCheck.Available
         assertEquals(check.release, ReleaseInfo.fromJson(check.release.toJson()))

@@ -7,7 +7,10 @@ Herbarium is a local-first expense tracker.
   `api.github.com` and `github.com`; GitHub can see your IP address, as with any web request.
   No account or token is used.
 - No ledger entry, backup, setting or identifier is sent to GitHub or anyone else. The app has
-  no analytics, ads, tracking SDKs, Firebase or crash reporting.
+  no analytics, ads, tracking SDKs, Firebase or third-party crash service.
+- If the app stops with an error, it saves a short note on the device: the time, the app
+  version, the phone model and the error text. The note is never sent. You can read, share or
+  delete it in Settings.
 - Entries, budgets, balances, points and settings live in a local Room database and
   Preferences DataStore on the device.
 - An update check compares the release's version code with the installed app's version code.
