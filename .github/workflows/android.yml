@@ -56,6 +56,14 @@ jobs:
             } > keystore.properties
           fi
 
+      - name: Warn when the release key is absent
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::KEYSTORE_BASE64 is not set. The stable APK uses a per-run debug key, so in-app updates cannot install over this build."
+          fi
+
       - name: Build debug, release APK and AAB
         run: ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease --stacktrace
 

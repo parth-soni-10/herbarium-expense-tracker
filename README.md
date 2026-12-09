@@ -1,7 +1,8 @@
 # Herbarium
 
-A small, offline, reward-filled expense tracker for Android, themed as a cosy imperial-palace
-herb apothecary. Native Kotlin + Jetpack Compose, Room, DataStore, no network permission.
+A small, local-first, reward-filled expense tracker for Android, themed as a cosy imperial-palace
+herb apothecary. Native Kotlin + Jetpack Compose, Room, DataStore. The only network calls are the
+GitHub update check and the update download you start.
 
 - **Universal APK: ~1.8 MB** — target was under 8 MB.
 - **AAB: ~4.3 MB.**
@@ -11,7 +12,7 @@ herb apothecary. Native Kotlin + Jetpack Compose, Room, DataStore, no network pe
 - ~1.8 MB is the R8-full-mode, resource-shrunk release build. The debug build is larger.
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes and [PRIVACY.md](PRIVACY.md) for the
-offline data policy.
+privacy policy.
 
 ## What is in the app
 
@@ -71,19 +72,27 @@ offline data policy.
 - Bill reminders: a 09:00 check for anything due in the next three days, with an aggregate,
   quiet notification. Toggleable and permission-aware.
 - In-app inbox: mascot notes, bill nudges and ledger events gather behind the Home bell, with
-  unread badges and mark-all-read.
+  unread badges, mark-all-read, swipe-to-remove and a clear-all action with a confirmation.
 - Versioned JSON backup export and merge-import (by preserved IDs, never wiping the ledger).
 - CSV export through the system file picker (UTF-8 with a BOM for spreadsheets).
-- Currency selector (10 currencies) applied to ledgers and account balances; light mode and
-  "night lantern" dark mode.
+- Currency selector (10 currencies) applied to ledgers and account balances; light mode,
+  "night lantern" dark mode, or follow the phone's system setting.
 - Optional PIN lock (PBKDF2-hashed, never leaves the device).
 - Optional daily reminder in Lian's voice. AlarmManager fires it at the chosen minute (exact when Android grants the permission, battery-friendly otherwise) and re-arms after reboot or a clock change.
 - Optional sample month in Settings for looking around; reset everything from the same place.
+- Stable updates from GitHub: the app checks the public release on open, writes a Lantern note
+  when a new build appears, and offers a one-tap download in Settings → App update. If a week
+  passes without installing, the app locks until the update is installed. Downloaded APKs live
+  in the app cache and are deleted after a successful install. In-app installs require every
+  release to be signed with the same key as the installed app: set `KEYSTORE_BASE64`,
+  `STORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` in the repository secrets, or CI falls back
+  to a fresh debug key per run and Android rejects the update.
 
 **Privacy**
-- No analytics, ads, Firebase, network permission or accounts. Everything is Room + DataStore
-  on the device. Backups follow Android's standard cloud-backup rules for the database and
-  DataStore only. See [PRIVACY.md](PRIVACY.md).
+- No analytics, ads, Firebase or accounts. Herbarium contacts GitHub only to check for a new
+  stable build and to download it when you ask. Everything else is Room + DataStore on the
+  device. Backups follow Android's standard cloud-backup rules for the database and DataStore
+  only. See [PRIVACY.md](PRIVACY.md).
 
 ## Tech stack
 
@@ -213,8 +222,9 @@ flows.
   user enables reminders. The splash is released on the first drawn frame, so Room and DataStore
   warm-up never stretches the launch; the dashboard shows its themed skeleton instead.
 - The manifest explicitly drops `ACCESS_NETWORK_STATE` and `FOREGROUND_SERVICE` that WorkManager
-  would otherwise merge in. The shipped permissions are notifications, wake lock, boot-received
-  and the app's own dynamic-receiver permission — there is no internet permission.
+  would otherwise merge in. The shipped permissions are notifications, wake lock, boot-received,
+  internet (update check and download), request-install-packages (the user's update install) and
+  the app's own dynamic-receiver permission.
 
 ### Benchmark modules
 

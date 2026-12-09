@@ -22,6 +22,10 @@ class InboxViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { container.notificationRepository.markRead(id) }
     }
 
+    fun remove(id: Long) {
+        viewModelScope.launch { container.notificationRepository.remove(id) }
+    }
+
     fun clear() {
         viewModelScope.launch { container.notificationRepository.clear() }
     }
