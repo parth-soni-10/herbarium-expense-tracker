@@ -22,8 +22,10 @@ android {
         applicationId = "com.herbarium.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.4.1"
+        versionCode = 8
+        versionName = "1.4.2"
+        // Preview builds skip update checks; CI publishes them from the develop branch.
+        buildConfigField("boolean", "PREVIEW", "false")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += listOf("en")
         vectorDrawables.useSupportLibrary = false
@@ -66,6 +68,19 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             buildConfigField("boolean", "FRAME_OVERLAY", "true")
+        }
+        // Installs beside the stable app under its own id, so a test build never
+        // replaces the ledger someone uses every day.
+        create("preview") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+            signingConfig = if (hasReleaseKey) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
+            buildConfigField("boolean", "PREVIEW", "true")
         }
         create("benchmark") {
             initWith(getByName("release"))

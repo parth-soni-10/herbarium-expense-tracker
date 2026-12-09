@@ -36,14 +36,15 @@ class GitHubReleases(private val apiUrl: String = UpdatePolicy.API_URL) {
                         is ParsedRelease.Failed -> ReleaseCheck.Failed(parsed.message)
                         is ParsedRelease.NoVersion -> ReleaseCheck.Current
                         is ParsedRelease.Found -> {
-                            val versionCode = fetchVersionCode(parsed.candidate.versionUrl)
-                            if (versionCode == null) {
+                            val version = fetchVersion(parsed.candidate.versionUrl)
+                            if (version == null) {
                                 ReleaseCheck.Failed("The latest release has no version information.")
                             } else {
                                 ReleaseJson.check(
                                     parsed.candidate,
-                                    versionCode,
+                                    version.versionCode,
                                     installedVersionCode,
+                                    version.notes,
                                 )
                             }
                         }
@@ -59,8 +60,8 @@ class GitHubReleases(private val apiUrl: String = UpdatePolicy.API_URL) {
         }
     }
 
-    /** Reads the version code from the small release asset. */
-    private fun fetchVersionCode(url: String): Long? {
+    /** Reads the version code and the release notes from the small release asset. */
+    private fun fetchVersion(url: String): VersionInfo? {
         var connection: HttpURLConnection? = null
         try {
             connection = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -86,7 +87,7 @@ class GitHubReleases(private val apiUrl: String = UpdatePolicy.API_URL) {
                 }
                 text.toString()
             }
-            return ReleaseJson.parseVersionCode(body)
+            return ReleaseJson.parseVersion(body)
         } finally {
             connection?.disconnect()
         }

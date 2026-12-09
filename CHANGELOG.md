@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.2
+
+- A "Your week" card on Home: this week's total, entry count, the top drawer and a
+  comparison with last week.
+- Crash notes stay on the phone. If the app crashes, Settings shows the time, build, device
+  and stack trace, and you can share it by hand. Nothing is sent automatically.
+- Release notes in the update panel. CI copies the short text from `release-notes.txt` into
+  `version.json`, so an update explains itself before you install it.
+- A preview channel: every push to `develop` publishes `preview-latest`. The preview APK
+  installs beside the stable app and does not look for stable updates.
+- CI now runs the unit tests, and the workflow listens to `develop` as well as `main`.
+- Docs: `CONTRIBUTING.md`, a Play-ready privacy page and a store listing checklist.
+
 ## 1.4.1
 
 - **Fixed the in-app update.** Android hands the install confirmation back to the app, and the

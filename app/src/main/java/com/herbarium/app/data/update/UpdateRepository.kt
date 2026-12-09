@@ -58,7 +58,15 @@ class UpdateRepository(
     private var updateJob: Job? = null
 
     init {
-        scope.launch { bootstrap() }
+        scope.launch {
+            if (BuildConfig.PREVIEW) {
+                // A preview build has its own app id, so a stable APK cannot install over it.
+                _state.value = UpdateState(ready = true, notice = UpdatePolicy.PREVIEW_NOTICE)
+                cleanupOldDownloads()
+            } else {
+                bootstrap()
+            }
+        }
     }
 
     fun checkNow() {
@@ -144,6 +152,7 @@ class UpdateRepository(
     }
 
     private suspend fun runCheck(force: Boolean) {
+        if (BuildConfig.PREVIEW) return
         if (!checkGate.tryLock()) return
         try {
             val current = _state.value

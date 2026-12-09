@@ -14,6 +14,7 @@ data class ReleaseInfo(
     val apkUrl: String,
     val apkSize: Long,
     val pageUrl: String,
+    val notes: String = "",
 ) {
     fun toJson(): String = JSONObject().apply {
         put("key", key)
@@ -22,6 +23,7 @@ data class ReleaseInfo(
         put("apkUrl", apkUrl)
         put("apkSize", apkSize)
         put("pageUrl", pageUrl)
+        put("notes", notes)
     }.toString()
 
     companion object {
@@ -50,6 +52,7 @@ data class ReleaseInfo(
                         apkUrl = apkUrl,
                         apkSize = json.optLong("apkSize").coerceAtLeast(0L),
                         pageUrl = pageUrl,
+                        notes = json.optString("notes").trim().take(UpdatePolicy.MAX_NOTES),
                     )
                 }
             }.getOrNull()
@@ -87,6 +90,12 @@ sealed interface ReleaseCheck {
     data class Failed(val message: String) : ReleaseCheck
 }
 
+/** The small version file: the code, plus the couple of lines written for users. */
+data class VersionInfo(
+    val versionCode: Long,
+    val notes: String = "",
+)
+
 /** The release fields that are available before the small version file is read. */
 data class ReleaseCandidate(
     val releaseId: Long,
@@ -104,6 +113,13 @@ sealed interface ParsedRelease {
 }
 
 object UpdatePolicy {
+    /** Release notes are short; anything longer is cut so the panel stays tidy. */
+    const val MAX_NOTES = 400
+
+    /** Shown instead of an update when this build is a preview. */
+    const val PREVIEW_NOTICE =
+        "Preview build. Updates are off here, so install the stable APK from the release page when you are done."
+
     /** One week from the first launch that saw a new release. */
     const val GRACE_MS = 7L * 24 * 60 * 60 * 1000
     const val CHECK_INTERVAL_MS = 60L * 60 * 1000
@@ -201,15 +217,24 @@ object ReleaseJson {
         )
     }
 
-    fun parseVersionCode(body: String): Long? = runCatching {
-        JSONObject(body).optLong("versionCode").takeIf { it > 0L }
+    fun parseVersion(body: String): VersionInfo? = runCatching {
+        val json = JSONObject(body)
+        val code = json.optLong("versionCode")
+        if (code <= 0L) {
+            null
+        } else {
+            VersionInfo(code, json.optString("notes").trim().take(UpdatePolicy.MAX_NOTES))
+        }
     }.getOrNull()
+
+    fun parseVersionCode(body: String): Long? = parseVersion(body)?.versionCode
 
     /** Builds the release only when its version code is above the installed app. */
     fun check(
         candidate: ReleaseCandidate,
         versionCode: Long,
         installedVersionCode: Long,
+        notes: String = "",
     ): ReleaseCheck {
         if (versionCode <= 0L) {
             return ReleaseCheck.Failed("The latest release has no version information.")
@@ -223,6 +248,7 @@ object ReleaseJson {
                 apkUrl = candidate.apkUrl,
                 apkSize = candidate.apkSize,
                 pageUrl = candidate.pageUrl,
+                notes = notes.trim().take(UpdatePolicy.MAX_NOTES),
             ),
         )
     }
