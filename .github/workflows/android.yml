@@ -56,6 +56,14 @@ jobs:
             } > keystore.properties
           fi
 
+      - name: Warn when the release key is absent
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::KEYSTORE_BASE64 is not set. The stable APK uses a per-run debug key, so in-app updates cannot install over this build."
+          fi
+
       - name: Build debug, release APK and AAB
         run: ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease --stacktrace
 
@@ -63,6 +71,15 @@ jobs:
         run: |
           find app/build/outputs/apk -name "*.apk" -printf "%p %k KB\n"
           find app/build/outputs/bundle -name "*.aab" -printf "%p %k KB\n"
+
+      - name: Write release version metadata
+        run: |
+          AAPT=$(find "$ANDROID_SDK_ROOT/build-tools" -name aapt -type f | sort -V | tail -n 1)
+          APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          VERSION_CODE=$("$AAPT" dump badging "$APK" | awk -F"'" '/versionCode=/{for (i=1; i<NF; i++) if ($i ~ /versionCode=/) { print $(i+1); exit }}')
+          test -n "$VERSION_CODE"
+          echo '{"versionCode": '"$VERSION_CODE"'}' > version.json
+          cat version.json
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
@@ -77,6 +94,12 @@ jobs:
         with:
           name: herbarium-aab
           path: app/build/outputs/bundle/release/*.aab
+
+      - name: Upload version metadata
+        uses: actions/upload-artifact@v7
+        with:
+          name: herbarium-version
+          path: version.json
 
   stable-release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -97,17 +120,27 @@ jobs:
           name: herbarium-aab
           path: artifacts/aab
 
+      - name: Download version metadata
+        uses: actions/download-artifact@v8
+        with:
+          name: herbarium-version
+          path: artifacts/version
+
       - name: Publish stable GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           APK=$(find artifacts/apk -name 'app-release.apk' | head -n 1)
           AAB=$(find artifacts/aab -name 'app-release.aab' | head -n 1)
+          VERSION=$(find artifacts/version -name 'version.json' | head -n 1)
+          test -n "$VERSION"
           cp "$APK" herbarium-stable.apk
           cp "$AAB" herbarium-stable.aab
+          cp "$VERSION" version.json
           gh release view stable-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create stable-latest --repo "$GITHUB_REPOSITORY" \
               --title "Herbarium stable" \
               --notes "Automatic APK from the stable main branch."
           gh release upload stable-latest herbarium-stable.apk --repo "$GITHUB_REPOSITORY" --clobber
           gh release upload stable-latest herbarium-stable.aab --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload stable-latest version.json --repo "$GITHUB_REPOSITORY" --clobber

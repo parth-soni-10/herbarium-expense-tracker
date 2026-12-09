@@ -64,6 +64,14 @@ class RepositoryFlowTest {
             assertEquals(1, inbox.unread.first())
             inbox.markAllRead()
             assertEquals(0, inbox.unread.first())
+
+            val extraId = inbox.add("Another note", "Body")
+            assertEquals(2, inbox.items.first().size)
+            inbox.remove(extraId)
+            assertEquals(1, inbox.items.first().size)
+            assertTrue(inbox.items.first().none { it.id == extraId })
+            inbox.clear()
+            assertTrue(inbox.items.first().isEmpty())
         } finally {
             scope.cancel()
             db.close()

@@ -6,8 +6,12 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
-    <!-- WorkManager merges these in; Herbarium is fully offline, so drop the network and
-         foreground-service permissions it does not need for a plain periodic reminder. -->
+    <!-- Used only for the GitHub update check and the APK download the user starts. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!-- WorkManager merges these in; drop the network-state and foreground-service
+         permissions it does not need for a plain periodic reminder. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
 
@@ -48,6 +52,10 @@
         <!-- WorkManager starts on demand (reminders only), trimming cold start. -->
         <receiver
             android:name=".work.ReminderReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".data.update.UpdateInstallReceiver"
             android:exported="false" />
 
         <receiver

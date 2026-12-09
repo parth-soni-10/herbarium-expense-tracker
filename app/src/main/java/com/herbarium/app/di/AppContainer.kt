@@ -12,6 +12,7 @@ import com.herbarium.app.data.repo.NotificationRepository
 import com.herbarium.app.data.repo.RecurringRepository
 import com.herbarium.app.data.repo.RewardRepository
 import com.herbarium.app.data.repo.UndoRepository
+import com.herbarium.app.data.update.UpdateRepository
 import com.herbarium.app.util.MascotVoice
 import com.herbarium.app.work.ReminderScheduler
 import kotlinx.coroutines.CoroutineScope
@@ -40,6 +41,7 @@ class AppContainer(context: Context) {
     val accountsRepository = AccountsRepository(database, undoRepository)
     val recurringRepository = RecurringRepository(database, expenseRepository, undoRepository)
     val notificationRepository = NotificationRepository(database)
+    val updateRepository = UpdateRepository(appContext, notificationRepository, appScope)
     val challengeRepository = ChallengeRepository(database)
     val backupRepository = BackupRepository(database)
     val csvExporter = CsvExporter()

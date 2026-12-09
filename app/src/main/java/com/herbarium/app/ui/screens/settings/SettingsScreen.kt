@@ -50,6 +50,7 @@ import com.herbarium.app.domain.BudgetPeriod
 import com.herbarium.app.domain.CollectibleKind
 import com.herbarium.app.domain.RewardCatalog
 import com.herbarium.app.ui.common.HerbTopBar
+import com.herbarium.app.ui.screens.update.UpdatePanel
 import com.herbarium.app.ui.components.Badge
 import com.herbarium.app.ui.components.BadgeVariant
 import com.herbarium.app.ui.components.ButtonSize
@@ -83,6 +84,7 @@ fun SettingsScreen(
 ) {
     val vm: SettingsViewModel = viewModel(factory = settingsViewModelFactory(container))
     val state by vm.state.collectAsStateWithLifecycle()
+    val updateState by container.updateRepository.state.collectAsStateWithLifecycle()
     val settings = state.settings
     val toaster = LocalToaster.current
     val context = LocalContext.current
@@ -207,16 +209,16 @@ fun SettingsScreen(
 
             item(key = "appearance") {
                 SettingsSection(title = "Appearance") {
-                    SettingsRow(title = "Theme", subtitle = "Day parchment or night lantern") {
+                    SettingsRow(title = "Theme", subtitle = "System follows your phone") {
                         Select(
                             items = ThemeMode.entries,
                             selected = settings.themeMode,
                             onSelect = vm::setTheme,
                             labelOf = {
                                 when (it) {
-                                    ThemeMode.SYSTEM -> "Follow system"
-                                    ThemeMode.LIGHT -> "Parchment day"
-                                    ThemeMode.DARK -> "Night lantern"
+                                    ThemeMode.SYSTEM -> "System"
+                                    ThemeMode.LIGHT -> "Light mode"
+                                    ThemeMode.DARK -> "Dark mode"
                                 }
                             },
                             modifier = Modifier.width(156.dp),
@@ -447,6 +449,12 @@ fun SettingsScreen(
                 }
             }
 
+            item(key = "update") {
+                SettingsSection(title = "App update") {
+                    UpdatePanel(container = container, state = updateState)
+                }
+            }
+
             item(key = "about") {
                 SettingsSection(title = "About") {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -463,7 +471,7 @@ fun SettingsScreen(
                             )
                         }
                         Text(
-                            text = "A little apothecary for your pennies. Fully offline: no accounts, no analytics, no ads.",
+                            text = "A little apothecary for your pennies. No accounts, no analytics, no ads. Your ledger stays on this device.",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.mutedForeground,
                         )
@@ -483,7 +491,7 @@ fun SettingsScreen(
 
             item(key = "version") {
                 Text(
-                    text = "no network permission · data stays on this device",
+                    text = "ledger data stays on this device · updates come from GitHub",
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 8.dp),

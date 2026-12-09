@@ -182,7 +182,7 @@ class NotificationRepository(private val db: HerbariumDatabase) {
     val items = db.notificationDao().observeAll()
     val unread = db.notificationDao().observeUnread()
 
-    suspend fun add(title: String, body: String, kind: String = "note") {
+    suspend fun add(title: String, body: String, kind: String = "note"): Long =
         db.notificationDao().insert(
             com.herbarium.app.data.db.NotificationEntity(
                 title = title,
@@ -191,11 +191,12 @@ class NotificationRepository(private val db: HerbariumDatabase) {
                 createdAt = System.currentTimeMillis(),
             ),
         )
-    }
 
     suspend fun markRead(id: Long) = db.notificationDao().markRead(id, System.currentTimeMillis())
 
     suspend fun markAllRead() = db.notificationDao().markAllRead(System.currentTimeMillis())
+
+    suspend fun remove(id: Long) = db.notificationDao().deleteById(id)
 
     suspend fun clear() = db.notificationDao().clear()
 }

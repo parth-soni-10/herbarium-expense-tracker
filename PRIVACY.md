@@ -1,11 +1,23 @@
 # Herbarium privacy
 
-Herbarium is an offline expense tracker.
+Herbarium is a local-first expense tracker.
 
-- The app has **no network permission**. It cannot upload anything.
-- There are no accounts, analytics, ads, tracking SDKs, Firebase or crash reporting.
+- The app uses the internet only to ask the public GitHub releases API whether a new stable
+  build exists, and to download that APK when you choose to install it. These requests go to
+  `api.github.com` and `github.com`; GitHub can see your IP address, as with any web request.
+  No account or token is used.
+- No ledger entry, backup, setting or identifier is sent to GitHub or anyone else. The app has
+  no analytics, ads, tracking SDKs, Firebase or crash reporting.
 - Entries, budgets, balances, points and settings live in a local Room database and
   Preferences DataStore on the device.
+- An update check compares the release's version code with the installed app's version code.
+  The first launch that sees a newer version stores the time it first saw it and clears its
+  "new build" state after the installed version code is at least the release version code.
+- Update checks store the last check time and a flag that the in-app note was written. This
+  state lives in a separate Preferences DataStore on the device.
+- A downloaded APK is kept in the app's private cache. It is deleted after a successful
+  install, and the app also deletes stale cache files on later launches. If you install from
+  the GitHub page in a browser instead, that browser download is outside the app's control.
 - CSV and JSON exports only happen when you pick a destination with Android's system file
   picker. Herbarium never chooses a destination itself.
 - JSON backup import reads only the file you pick.
@@ -16,4 +28,4 @@ Herbarium is an offline expense tracker.
 - Removing the app removes its local database and settings. Export a JSON backup first if you
   want to keep the ledger.
 
-Last updated: 8 December 2026.
+Last updated: 9 December 2026.
