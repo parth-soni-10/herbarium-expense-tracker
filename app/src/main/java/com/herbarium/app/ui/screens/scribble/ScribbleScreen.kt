@@ -11,9 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,7 +23,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -34,7 +31,6 @@ import com.herbarium.app.ui.common.HerbTopBar
 import com.herbarium.app.ui.components.Badge
 import com.herbarium.app.ui.components.BadgeVariant
 import com.herbarium.app.ui.components.ButtonSize
-import com.herbarium.app.ui.components.ButtonVariant
 import com.herbarium.app.ui.components.HerbButton
 import com.herbarium.app.ui.components.HerbCard
 import com.herbarium.app.ui.components.LocalToaster

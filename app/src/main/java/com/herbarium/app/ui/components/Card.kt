@@ -47,8 +47,3 @@ fun HerbCard(
         content = content,
     )
 }
-
-@Composable
-fun HerbCardDivider(modifier: Modifier = Modifier) {
-    Separator(modifier = modifier.padding(vertical = 12.dp))
-}

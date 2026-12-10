@@ -5,7 +5,6 @@ import com.herbarium.app.data.db.ExpenseEntity
 import com.herbarium.app.data.db.ExpenseSplitEntity
 import com.herbarium.app.data.db.HerbariumDatabase
 import com.herbarium.app.data.db.UndoEntity
-import com.herbarium.app.domain.ExpenseSplit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map

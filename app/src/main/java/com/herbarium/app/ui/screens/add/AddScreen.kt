@@ -35,15 +35,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -62,7 +58,6 @@ import com.herbarium.app.ui.components.Input
 import com.herbarium.app.ui.components.Label
 import com.herbarium.app.ui.components.LocalToaster
 import com.herbarium.app.ui.components.Select
-import com.herbarium.app.ui.components.Separator
 import com.herbarium.app.ui.components.StickerChip
 import com.herbarium.app.ui.components.Textarea
 import com.herbarium.app.ui.theme.herb

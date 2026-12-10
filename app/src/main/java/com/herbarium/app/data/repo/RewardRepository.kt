@@ -1,7 +1,5 @@
 package com.herbarium.app.data.repo
 
-import com.herbarium.app.data.db.CategoryEntity
-import com.herbarium.app.data.db.ExpenseEntity
 import com.herbarium.app.data.db.HerbariumDatabase
 import com.herbarium.app.data.db.PointEventEntity
 import com.herbarium.app.data.db.UnlockEntity

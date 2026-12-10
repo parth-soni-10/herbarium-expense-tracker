@@ -8,7 +8,6 @@ import com.herbarium.app.domain.Achievement
 import com.herbarium.app.domain.Challenge
 import com.herbarium.app.domain.Collectible
 import com.herbarium.app.domain.CollectibleState
-import com.herbarium.app.domain.CustomChallenge
 import com.herbarium.app.domain.CustomChallengeKind
 import com.herbarium.app.domain.CustomChallengeProgress
 import com.herbarium.app.domain.CustomChallenges

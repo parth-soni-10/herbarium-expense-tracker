@@ -30,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -39,7 +38,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.herbarium.app.di.AppContainer
-import com.herbarium.app.domain.BudgetJar
 import com.herbarium.app.domain.ExpenseUi
 import com.herbarium.app.domain.MascotMood
 import com.herbarium.app.ui.art.HerbGarden
@@ -51,7 +49,6 @@ import com.herbarium.app.ui.charts.WeeklyBars
 import com.herbarium.app.ui.common.EmptyBlock
 import com.herbarium.app.ui.common.PointsPill
 import com.herbarium.app.ui.common.SectionTitle
-import com.herbarium.app.ui.common.StatPill
 import com.herbarium.app.ui.common.StatPillRow
 import com.herbarium.app.ui.common.paletteColor
 import com.herbarium.app.ui.components.Badge
@@ -644,33 +641,6 @@ private fun RecentRow(expense: ExpenseUi, currency: com.herbarium.app.util.Curre
             text = Money.format(expense.amountMinor, currency),
             style = MaterialTheme.typography.titleSmall,
             color = colors.foreground,
-        )
-    }
-}
-
-@Composable
-private fun CategoryJarRow(jar: BudgetJar, currency: com.herbarium.app.util.Currency) {
-    val colors = herb
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        MedicineJar(
-            fraction = jar.fraction,
-            color = paletteColor(jar.category.paletteIndex),
-            modifier = Modifier.size(width = 30.dp, height = 38.dp),
-            animate = false,
-            showLabel = false,
-        )
-        Column(Modifier.weight(1f).padding(start = 8.dp)) {
-            Text(jar.category.name, style = MaterialTheme.typography.labelMedium, color = colors.foreground)
-            Text(
-                text = "${Money.formatShort(jar.spentMinor, currency)} of ${Money.formatShort(jar.category.budgetMinor, currency)}",
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.mutedForeground,
-            )
-        }
-        Text(
-            text = if (jar.remainingMinor >= 0) "${Money.formatShort(jar.remainingMinor, currency)} left" else "over",
-            style = MaterialTheme.typography.labelSmall,
-            color = if (jar.remainingMinor >= 0) colors.success else colors.accent,
         )
     }
 }
