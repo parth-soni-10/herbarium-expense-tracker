@@ -22,10 +22,15 @@ android {
         applicationId = "com.herbarium.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.4.2"
+        versionCode = 9
+        versionName = "1.4.3"
         // Preview builds skip update checks; CI publishes them from the develop branch.
         buildConfigField("boolean", "PREVIEW", "false")
+        // Optional free suggestion form (Google Forms). Empty means the GitHub issue page.
+        val suggestionFormId = (findProperty("herbarium.suggestionFormId") as String?).orEmpty()
+        val suggestionEntryId = (findProperty("herbarium.suggestionEntryId") as String?).orEmpty()
+        buildConfigField("String", "SUGGESTION_FORM_ID", "\"$suggestionFormId\"")
+        buildConfigField("String", "SUGGESTION_ENTRY_ID", "\"$suggestionEntryId\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += listOf("en")
         vectorDrawables.useSupportLibrary = false

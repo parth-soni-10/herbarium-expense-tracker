@@ -11,6 +11,10 @@ Herbarium is a local-first expense tracker.
 - If the app stops with an error, it saves a short note on the device: the time, the app
   version, the phone model and the error text. The note is never sent. You can read, share or
   delete it in Settings.
+- If you use Settings → Suggestions, the app sends the words you typed, the app version, the
+  Android version and the phone model to the developer. It goes to a Google Form, or opens a
+  pre-filled GitHub issue instead when no form is set or the form does not accept answers.
+  This happens only when you tap Send, and no ledger entry is included.
 - Entries, budgets, balances, points and settings live in a local Room database and
   Preferences DataStore on the device.
 - An update check compares the release's version code with the installed app's version code.

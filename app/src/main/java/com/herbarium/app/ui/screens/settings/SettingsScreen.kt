@@ -106,6 +106,7 @@ fun SettingsScreen(
     var pendingEnableBills by remember { mutableStateOf(false) }
     var mascotOpen by remember { mutableStateOf(false) }
     var nameOpen by remember { mutableStateOf(false) }
+    var suggestionOpen by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -538,6 +539,21 @@ fun SettingsScreen(
                 }
             }
 
+            item(key = "suggestions") {
+                SettingsSection(title = "Suggestions") {
+                    Text(
+                        "Tell me what to fix or add. A note leaves the phone only when you tap Send.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.mutedForeground,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                    SettingsActionRow(
+                        title = "Send a suggestion",
+                        subtitle = "Short, plain words are enough",
+                    ) { suggestionOpen = true }
+                }
+            }
+
             item(key = "update") {
                 SettingsSection(title = "App update") {
                     UpdatePanel(container = container, state = updateState)
@@ -636,6 +652,10 @@ fun SettingsScreen(
                 nameOpen = false
             },
         )
+    }
+
+    if (suggestionOpen) {
+        SuggestionDialog(onDismiss = { suggestionOpen = false })
     }
 
     if (mascotOpen) {

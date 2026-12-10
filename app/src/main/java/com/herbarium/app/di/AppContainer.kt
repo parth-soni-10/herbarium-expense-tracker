@@ -21,6 +21,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Manual dependency injection: one container per Application, created in [com.herbarium.app.HerbariumApp].
@@ -59,6 +60,19 @@ class AppContainer(context: Context) {
 
     fun celebrate() {
         celebration.value += 1
+    }
+
+    /**
+     * Erases every record for a fresh start: entries, budgets, points, accounts, bills,
+     * lantern notes and custom quests. It leaves the PIN and the seed flag alone; each
+     * caller clears those itself.
+     */
+    suspend fun wipeRecords() = withContext(Dispatchers.IO) {
+        rewardRepository.reset()
+        recurringRepository.clear()
+        accountsRepository.reset()
+        notificationRepository.clear()
+        challengeRepository.clear()
     }
 
     init {

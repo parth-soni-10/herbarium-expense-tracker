@@ -47,11 +47,14 @@ import com.herbarium.app.di.AppContainer
 import com.herbarium.app.domain.MascotMood
 import com.herbarium.app.ui.art.MascotMaomao
 import com.herbarium.app.ui.components.ButtonSize
+import com.herbarium.app.ui.components.ButtonVariant
 import com.herbarium.app.ui.components.Chevron
 import com.herbarium.app.ui.components.ChevronDirection
 import com.herbarium.app.ui.components.HerbButton
+import com.herbarium.app.ui.components.HerbDialog
 import com.herbarium.app.ui.security.BiometricUnlock
 import com.herbarium.app.ui.theme.herb
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -69,6 +72,9 @@ fun LockScreen(
     var errorTick by remember { mutableIntStateOf(0) }
     var checking by remember { mutableStateOf(false) }
     var fingerprintBusy by remember { mutableStateOf(false) }
+    var confirmReset by remember { mutableStateOf(false) }
+    var resetting by remember { mutableStateOf(false) }
+    var resetError by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val biometricReady = remember(settings.biometricEnabled) {
         settings.biometricEnabled && BiometricUnlock.isAvailable(context)
@@ -115,6 +121,30 @@ fun LockScreen(
             onDismissed = { fingerprintBusy = false },
         )
         if (!shown) fingerprintBusy = false
+    }
+
+    fun resetAndOpen() {
+        if (resetting) return
+        resetting = true
+        resetError = null
+        scope.launch {
+            val done = runCatching {
+                withContext(Dispatchers.IO + NonCancellable) {
+                    // Drop the lock first: a wipe that stops halfway must not keep the user out.
+                    container.settingsRepository.clearPin()
+                    container.settingsRepository.setBiometricEnabled(false)
+                    container.wipeRecords()
+                    container.settingsRepository.setSeeded(false)
+                }
+            }.isSuccess
+            resetting = false
+            if (done) {
+                container.sessionUnlocked.value = true
+                onUnlocked()
+            } else {
+                resetError = "The reset did not finish. Clear Herbarium's data in Android Settings."
+            }
+        }
     }
 
     // Offer the sensor as soon as the lock screen appears, then leave the PIN as the fallback.
@@ -261,13 +291,52 @@ fun LockScreen(
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "Forgot your PIN? Clearing the app's data will reset it, and the herbs will be missed.",
+                    text = if (resetting) "Clearing the app…" else "Forgot your PIN?",
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = !resetting) { confirmReset = true }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.primary,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = "You can reset the app. Its records are erased.",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.mutedForeground,
                     textAlign = TextAlign.Center,
                 )
+                resetError?.let { message ->
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.accent,
+                        textAlign = TextAlign.Center,
+                    )
+                }
                 Spacer(Modifier.height(14.dp))
             }
+        }
+    }
+
+    if (confirmReset) {
+        HerbDialog(
+            title = "Reset the app?",
+            onDismiss = { confirmReset = false },
+            confirmText = "Reset and open",
+            confirmVariant = ButtonVariant.Destructive,
+            onConfirm = {
+                confirmReset = false
+                resetAndOpen()
+            },
+        ) {
+            Text(
+                text = "This erases the ledger, budgets, points, accounts, recurring bills and " +
+                    "notes, and turns off the PIN. It cannot be undone.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.mutedForeground,
+            )
         }
     }
 }

@@ -82,11 +82,8 @@ fun HomeScreen(
 ) {
     val vm: HomeViewModel = viewModel(factory = homeViewModelFactory(container))
     val state by vm.state.collectAsStateWithLifecycle()
-    val expenses by container.expenseRepository.expenses.collectAsStateWithLifecycle(emptyList())
     val today = remember { Dates.todayEpochDay() }
-    val digest = remember(expenses, state.categories, today) {
-        weeklyDigest(expenses, state.categories, today)
-    }
+    val digest = state.digest
     val colors = herb
 
     LazyColumn(
