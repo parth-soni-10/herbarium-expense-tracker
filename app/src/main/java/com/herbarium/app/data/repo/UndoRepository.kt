@@ -207,5 +207,7 @@ class ChallengeRepository(private val db: HerbariumDatabase) {
     suspend fun add(challenge: com.herbarium.app.data.db.CustomChallengeEntity): Long =
         db.challengeDao().insert(challenge)
 
+    suspend fun clear() = db.challengeDao().clear()
+
     suspend fun delete(id: Long) = db.challengeDao().delete(id)
 }

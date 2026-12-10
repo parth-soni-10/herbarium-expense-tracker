@@ -301,9 +301,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             busy.value = true
             runCatching {
-                container.rewardRepository.reset()
-                container.recurringRepository.clear()
-                container.accountsRepository.reset()
+                container.wipeRecords()
                 container.settingsRepository.setSeeded(false)
             }
             busy.value = false

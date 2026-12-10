@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.3
+
+- **A way out of the lock screen.** If you forget the PIN, `Forgot your PIN?` opens a dialog that
+  clears the PIN and the records and opens the app. One shared wipe serves this and Settings →
+  Reset everything, so the same things are erased each time.
+- The update check no longer says "you are on the newest build" after a failed check. It keeps
+  the last error and the last good check time, and both survive a restart.
+- Suggestions have a fallback: a Google Form when one is set, a pre-filled GitHub issue when not,
+  and GitHub again when the form only takes signed-in people.
+- Home reads the expense list once. The weekly digest is part of the Home state instead of a
+  second collector in the screen.
+- Docs: `GETTING-STARTED.md`, a download badge in the README and a suggestions section in the
+  privacy pages.
+
 ## 1.4.2
 
 - A "Your week" card on Home: this week's total, entry count, the top drawer and a

@@ -16,6 +16,8 @@ import com.herbarium.app.domain.MascotMood
 import com.herbarium.app.domain.MonthStats
 import com.herbarium.app.domain.Planning
 import com.herbarium.app.domain.toUi
+import com.herbarium.app.ui.screens.home.WeeklyDigest
+import com.herbarium.app.ui.screens.home.weeklyDigest
 import com.herbarium.app.util.Dates
 import com.herbarium.app.util.addressedTo
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +50,7 @@ data class HomeUiState(
     val periodBudgetMinor: Long = 0L,
     val periodSpentMinor: Long = 0L,
     val unreadNotifications: Int = 0,
+    val digest: WeeklyDigest = WeeklyDigest(spentMinor = 0L, previousMinor = 0L, entries = 0, top = null),
 )
 
 class HomeViewModel(private val container: AppContainer) : ViewModel() {
@@ -124,6 +127,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             periodBudgetMinor = periodBudget,
             periodSpentMinor = periodSpent,
             unreadNotifications = unread,
+            digest = weeklyDigest(expenses, categories, today),
         )
     }
 }

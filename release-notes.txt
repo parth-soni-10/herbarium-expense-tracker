@@ -1,2 +1,3 @@
-A weekly summary card now sits on Home.
-Crash notes stay on your phone and only leave it if you share them.
+Forgot your PIN? The lock screen can now reset the app and open it.
+The update check now remembers a failed check and tells you about it.
+Suggestions go to a form, with GitHub as the fallback.

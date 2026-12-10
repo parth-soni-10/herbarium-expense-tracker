@@ -123,7 +123,7 @@ class UpdateRepository(
 
     private suspend fun bootstrap() {
         val snapshot = runCatching { prefs.read() }.getOrNull()
-            ?: UpdatePrefs.Snapshot(null, 0L, null, 0L)
+            ?: UpdatePrefs.Snapshot(null, 0L, null, 0L, "")
         val now = System.currentTimeMillis()
         val installedVersionCode = BuildConfig.VERSION_CODE.toLong()
         var release = snapshot.release
@@ -144,6 +144,7 @@ class UpdateRepository(
             ready = true,
             pending = pending,
             blocked = pending != null && UpdatePolicy.isBlocked(pending.firstSeenAt, now),
+            checkError = snapshot.lastError.ifBlank { null },
             lastCheckedAt = snapshot.lastCheckedAt,
         )
 
@@ -199,7 +200,7 @@ class UpdateRepository(
                 }
 
                 is ReleaseCheck.Current -> {
-                    runCatching { prefs.clearRelease() }
+                    runCatching { prefs.clearRelease(checkedAt) }
                     _state.update {
                         it.copy(
                             ready = true,
@@ -214,7 +215,7 @@ class UpdateRepository(
                 }
 
                 is ReleaseCheck.Failed -> {
-                    runCatching { prefs.saveLastCheck(checkedAt) }
+                    runCatching { prefs.saveLastCheck(checkedAt, result.message) }
                     val pending = _state.value.pending
                     _state.update {
                         it.copy(
@@ -231,7 +232,7 @@ class UpdateRepository(
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
             val checkedAt = System.currentTimeMillis()
-            runCatching { prefs.saveLastCheck(checkedAt) }
+            runCatching { prefs.saveLastCheck(checkedAt, "Could not check for updates.") }
             _state.update {
                 it.copy(
                     ready = true,
@@ -471,6 +472,7 @@ private class UpdatePrefs(context: Context) {
         val firstSeenAt: Long,
         val notifiedKey: String?,
         val lastCheckedAt: Long,
+        val lastError: String,
     )
 
     suspend fun read(): Snapshot {
@@ -484,6 +486,7 @@ private class UpdatePrefs(context: Context) {
             firstSeenAt = values[Keys.firstSeen] ?: 0L,
             notifiedKey = values[Keys.notified],
             lastCheckedAt = values[Keys.lastCheck] ?: 0L,
+            lastError = values[Keys.lastError].orEmpty(),
         )
     }
 
@@ -491,16 +494,24 @@ private class UpdatePrefs(context: Context) {
         values[Keys.release] = release.toJson()
         values[Keys.firstSeen] = firstSeenAt
         values[Keys.lastCheck] = checkedAt
+        values.remove(Keys.lastError)
     }
 
-    suspend fun saveLastCheck(at: Long) = edit { values -> values[Keys.lastCheck] = at }
+    /** Keeps the failure so a restart still shows it instead of claiming the build is current. */
+    suspend fun saveLastCheck(at: Long, error: String) = edit { values ->
+        values[Keys.lastCheck] = at
+        values[Keys.lastError] = error
+    }
 
     suspend fun markNotified(key: String) = edit { values -> values[Keys.notified] = key }
 
-    suspend fun clearRelease() = edit { values ->
+    /** No newer build: forget any stored release and keep the time of this good check. */
+    suspend fun clearRelease(checkedAt: Long? = null) = edit { values ->
         values.remove(Keys.release)
         values.remove(Keys.firstSeen)
         values.remove(Keys.notified)
+        values.remove(Keys.lastError)
+        if (checkedAt != null) values[Keys.lastCheck] = checkedAt
     }
 
     private suspend fun edit(block: (MutablePreferences) -> Unit) = store.edit(block)
@@ -510,5 +521,6 @@ private class UpdatePrefs(context: Context) {
         val firstSeen = longPreferencesKey("first_seen_at")
         val notified = stringPreferencesKey("notified_key")
         val lastCheck = longPreferencesKey("last_checked_at")
+        val lastError = stringPreferencesKey("last_check_error")
     }
 }

@@ -1,6 +1,10 @@
 # Herbarium
 
 <p align="center">
+  <a href="https://github.com/parth-soni-10/herbarium-expense-tracker/releases/tag/stable-latest"><img src="https://img.shields.io/github/downloads/parth-soni-10/herbarium-expense-tracker/stable-latest/herbarium-stable.apk?label=download%20the%20APK&color=6b8e5a" alt="Download the stable APK"></a>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/home.png" width="220" alt="Home screen with Maomao the mascot">
   <img src="docs/screenshots/jars.png" width="220" alt="Medicine jars: one budget per drawer">
   <img src="docs/screenshots/ledger.png" width="220" alt="The ledger: every entry, grouped by day">
@@ -40,6 +44,9 @@ of a scolding.
 Download the APK from the [stable release](https://github.com/parth-soni-10/herbarium-expense-tracker/releases/tag/stable-latest)
 and open it on your phone. Android will ask once to allow installs from your browser. Herbarium
 runs on Android 7.0 and newer.
+
+New here? [Start here](GETTING-STARTED.md) covers the first five minutes: install, one entry,
+budgets, updates and a backup.
 
 New builds arrive inside the app: Settings → App update. Your ledger, budgets, points and
 settings stay when you update.
