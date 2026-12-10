@@ -39,7 +39,6 @@ import com.herbarium.app.domain.AccountKind
 import com.herbarium.app.domain.Category
 import com.herbarium.app.domain.Frequency
 import com.herbarium.app.domain.Recurring
-import com.herbarium.app.ui.art.LocalCelebration
 import com.herbarium.app.ui.common.EmptyBlock
 import com.herbarium.app.ui.common.HerbTopBar
 import com.herbarium.app.ui.common.SectionTitle
@@ -75,7 +74,6 @@ fun RecurringScreen(
     val vm: RecurringViewModel = viewModel(factory = recurringViewModelFactory(container))
     val state by vm.state.collectAsStateWithLifecycle()
     val toaster = LocalToaster.current
-    val celebration = LocalCelebration.current
     val colors = herb
 
     LaunchedEffect(Unit) {
@@ -83,7 +81,6 @@ fun RecurringScreen(
             when (event) {
                 is RecurringEvent.Paid -> {
                     toaster.show(event.message, "🧾")
-                    celebration.play()
                 }
                 is RecurringEvent.Message -> toaster.show(event.text, "🔁")
             }

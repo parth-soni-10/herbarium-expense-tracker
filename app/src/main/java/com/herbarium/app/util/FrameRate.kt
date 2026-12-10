@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.os.Build
 import android.view.Display
-import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -74,13 +73,6 @@ fun HighFrameRateWhile(active: Boolean, maxRefreshRate: Float) {
         onDispose {
             runCatching { view.setRequestedFrameRate(0f) }
         }
-    }
-}
-
-/** Convenience for non-composable call sites (e.g. celebration start). */
-fun requestFrameRate(view: View, rate: Float) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        runCatching { view.setRequestedFrameRate(rate) }
     }
 }
 

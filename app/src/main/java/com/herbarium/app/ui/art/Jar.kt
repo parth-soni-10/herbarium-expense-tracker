@@ -248,22 +248,3 @@ fun HerbGarden(
         }
     }
 }
-
-/** A tiny decorative sprig used in headers and empty states. */
-@Composable
-fun HerbSprig(modifier: Modifier = Modifier, color: Color = herb.primary) {
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        drawLine(
-            color = color.copy(alpha = 0.8f),
-            start = Offset(w * 0.5f, h * 0.95f),
-            end = Offset(w * 0.5f, h * 0.12f),
-            strokeWidth = 1.5.dp.toPx(),
-            cap = StrokeCap.Round,
-        )
-        drawOval(color.copy(alpha = 0.75f), topLeft = Offset(w * 0.16f, h * 0.42f), size = Size(w * 0.30f, h * 0.15f))
-        drawOval(color.copy(alpha = 0.85f), topLeft = Offset(w * 0.54f, h * 0.28f), size = Size(w * 0.30f, h * 0.15f))
-        drawOval(color.copy(alpha = 0.65f), topLeft = Offset(w * 0.18f, h * 0.66f), size = Size(w * 0.26f, h * 0.13f))
-    }
-}

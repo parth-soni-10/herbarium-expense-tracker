@@ -61,11 +61,9 @@ import com.herbarium.app.ui.common.isTightWidth
 import com.herbarium.app.ui.screens.update.UpdatePanel
 import com.herbarium.app.ui.components.Badge
 import com.herbarium.app.ui.components.BadgeVariant
-import com.herbarium.app.ui.components.ButtonSize
 import com.herbarium.app.ui.components.ButtonVariant
 import com.herbarium.app.ui.components.Chevron
 import com.herbarium.app.ui.components.ChevronDirection
-import com.herbarium.app.ui.components.HerbButton
 import com.herbarium.app.ui.components.HerbCard
 import com.herbarium.app.ui.components.HerbDialog
 import com.herbarium.app.ui.components.HerbSwitch

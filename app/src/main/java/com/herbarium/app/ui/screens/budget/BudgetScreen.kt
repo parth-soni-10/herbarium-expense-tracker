@@ -48,7 +48,6 @@ import com.herbarium.app.domain.missingDefaultDrawers
 import com.herbarium.app.domain.newHomeFor
 import com.herbarium.app.ui.art.MedicineJar
 import com.herbarium.app.ui.common.HerbTopBar
-import com.herbarium.app.ui.common.StatPill
 import com.herbarium.app.ui.common.StatPillRow
 import com.herbarium.app.ui.common.paletteColor
 import com.herbarium.app.ui.components.ButtonSize

@@ -22,7 +22,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,7 +50,6 @@ import com.herbarium.app.ui.art.HerbGarden
 import com.herbarium.app.ui.art.MascotMaomao
 import com.herbarium.app.ui.common.HerbTopBar
 import com.herbarium.app.ui.common.PointsPill
-import com.herbarium.app.ui.common.StatPill
 import com.herbarium.app.ui.common.StatPillRow
 import com.herbarium.app.ui.components.Badge
 import com.herbarium.app.ui.components.BadgeVariant
@@ -67,7 +65,6 @@ import com.herbarium.app.ui.components.LocalToaster
 import com.herbarium.app.ui.components.Progress
 import com.herbarium.app.ui.components.ScrollableTabs
 import com.herbarium.app.ui.components.Select
-import com.herbarium.app.ui.components.Separator
 import com.herbarium.app.ui.components.Tabs
 import com.herbarium.app.ui.theme.herb
 import com.herbarium.app.ui.vm.RewardsUiState

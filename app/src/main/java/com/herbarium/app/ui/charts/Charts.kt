@@ -1,9 +1,7 @@
 package com.herbarium.app.ui.charts
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,7 +14,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -199,49 +196,4 @@ fun WeeklyBars(
             }
         }
     }
-}
-
-/**
- * A compact sparkline-ish monthly trend strip (used on the history screen header).
- * Pure draw-phase animation, no allocations beyond the draw loop's primitives.
- */
-@Composable
-fun MonthSparkline(
-    values: List<Long>,
-    modifier: Modifier = Modifier,
-    color: Color = herb.primary,
-) {
-    val reveal = remember { Animatable(0f) }
-    LaunchedEffect(values) {
-        reveal.snapTo(0f)
-        reveal.animateTo(1f, tween(650, easing = LinearEasing))
-    }
-    val track = herb.border.copy(alpha = 0.45f)
-    androidx.compose.foundation.layout.Box(
-        modifier
-            .fillMaxWidth()
-            .height(52.dp)
-            .drawBehind {
-                if (values.size < 2) return@drawBehind
-                val peak = (values.maxOrNull() ?: 1L).coerceAtLeast(1L)
-                val stepX = size.width / (values.size - 1)
-                drawLine(track, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
-                var prev = Offset(0f, size.height - (values[0].toFloat() / peak) * size.height)
-                for (i in 1 until values.size) {
-                    val p = (reveal.value * (values.size - 1)).coerceAtLeast(i.toFloat() - 1f)
-                    val weight = (p - (i - 1)).coerceIn(0f, 1f)
-                    val target = Offset(
-                        stepX * i,
-                        size.height - (values[i].toFloat() / peak) * size.height,
-                    )
-                    val end = Offset(
-                        prev.x + (target.x - prev.x) * weight,
-                        prev.y + (target.y - prev.y) * weight,
-                    )
-                    drawLine(color, prev, end, 2.5.dp.toPx(), StrokeCap.Round)
-                    prev = end
-                    if (weight < 1f) break
-                }
-            },
-    )
 }

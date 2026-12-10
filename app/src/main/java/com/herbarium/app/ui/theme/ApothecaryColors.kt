@@ -114,20 +114,3 @@ val NightApothecary = ApothecaryColors(
     warning = Color(0xFFF0BC64),
     isDark = true,
 )
-
-object HerbSpacing {
-    val xs = 4
-    val sm = 8
-    val md = 12
-    val lg = 16
-    val xl = 24
-    val xxl = 32
-}
-
-object HerbRadius {
-    val sm = 8
-    val md = 14
-    val lg = 20
-    val xl = 26
-    val pill = 999
-}

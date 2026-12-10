@@ -8,17 +8,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
 import com.herbarium.app.ui.theme.herb
@@ -28,43 +24,8 @@ import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.random.Random
 
-/** App-level trigger for the petal celebration. Only a counter changes on play. */
-@Stable
-class CelebrationController {
-    var key by mutableIntStateOf(0)
-        private set
-
-    fun play() {
-        key += 1
-    }
-}
-
-val LocalCelebration = staticCompositionLocalOf { CelebrationController() }
-
 /**
- * Full-screen overlay of falling petals and sparkles. 64 particles are generated once and
- * every position is derived from a single Animatable in the draw phase: no per-frame
- * recomposition, no allocations, no images.
- */
-@Composable
-fun CelebrationOverlay(
-    controller: CelebrationController,
-    modifier: Modifier = Modifier,
-) {
-    if (controller.key == 0) return
-    val maxRate = rememberMaxRefreshRate()
-    var running by remember { mutableStateOf(false) }
-    HighFrameRateWhile(active = running, maxRefreshRate = maxRate)
-    PetalCelebration(
-        playKey = controller.key,
-        modifier = modifier.fillMaxSize(),
-        onStarted = { running = true },
-        onFinished = { running = false },
-    )
-}
-
-/**
- * Counter-driven variant used by the app root: bumping [trigger] plays one burst and
+ * Counter-driven overlay used by the app root: bumping [trigger] plays one burst and
  * [onFinished] clears the counter so the canvas is removed when the petals land.
  */
 @Composable

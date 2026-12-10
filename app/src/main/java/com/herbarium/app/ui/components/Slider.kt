@@ -24,7 +24,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.dp
 import com.herbarium.app.ui.theme.herb
-import kotlin.math.roundToInt
 
 /**
  * shadcn "Slider" drawn on Canvas: springy thumb, tap-to-seek, horizontal drag.

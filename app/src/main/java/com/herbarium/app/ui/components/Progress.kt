@@ -10,7 +10,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
@@ -52,27 +51,4 @@ fun Progress(
                 }
             },
     )
-}
-
-/** Tiny dot-grid used as a decorative texture on empty states. */
-@Composable
-fun DotTexture(
-    modifier: Modifier = Modifier,
-    color: Color = herb.border,
-    spacing: Dp = 18.dp,
-    radius: Dp = 1.2.dp,
-) {
-    androidx.compose.foundation.Canvas(modifier) {
-        val step = spacing.toPx()
-        val r = radius.toPx()
-        var y = step / 2f
-        while (y < size.height) {
-            var x = step / 2f
-            while (x < size.width) {
-                drawCircle(color.copy(alpha = 0.5f), r, Offset(x, y))
-                x += step
-            }
-            y += step
-        }
-    }
 }
