@@ -49,7 +49,9 @@ fun HerbSwitch(
                 onValueChange = onCheckedChange,
             )
             .drawBehind {
-                drawRoundRect(color = lerp(colors.muted, colors.primary, progress.value))
+                // A switch that cannot move must not look active.
+                val track = if (enabled) lerp(colors.muted, colors.primary, progress.value) else colors.muted.copy(alpha = 0.45f)
+                drawRoundRect(color = track)
                 drawRoundRect(
                     color = colors.border.copy(alpha = 0.9f),
                     style = Stroke(width = 1.dp.toPx()),

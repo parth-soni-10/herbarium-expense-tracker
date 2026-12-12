@@ -86,6 +86,9 @@ class RewardRepository(
         db.withTransaction {
             db.expenseDao().clear()
             db.categoryDao().clear()
+            // Leftover journals would let Undo put a wiped entry back.
+            db.undoDao().clear()
+            db.splitDao().clear()
             dao.clearPoints()
             dao.clearClaims()
             dao.clearUnlocks()

@@ -440,7 +440,8 @@ private fun BudgetEditorDialog(
     var slider by remember(category.id, category.budgetMinor) {
         mutableFloatStateOf(category.budgetMinor.toFloat())
     }
-    val preview = Money.parseToMinor(text) ?: slider.toLong()
+    // An unparsable or empty field means zero, so clearing it can actually clear a budget.
+    val preview = Money.parseToMinor(text) ?: 0L
 
     HerbDialog(
         title = "${category.emoji} ${category.name}",
@@ -452,8 +453,8 @@ private fun BudgetEditorDialog(
         Input(
             value = text,
             onValueChange = { value ->
-                text = value
-                Money.parseToMinor(value)?.let { slider = it.toFloat() }
+                text = Money.sanitizeAmount(value)
+                Money.parseToMinor(text)?.let { slider = it.toFloat() }
             },
             placeholder = "0",
             keyboardType = KeyboardType.Decimal,
@@ -501,13 +502,16 @@ private fun AddDrawerDialog(
     var name by remember { mutableStateOf("") }
     var emoji by remember { mutableStateOf(emojiChoices.first()) }
     var text by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf(false) }
 
     HerbDialog(
         title = "A new drawer",
         onDismiss = onDismiss,
         confirmText = "Add",
         onConfirm = {
-            if (name.isNotBlank()) {
+            if (name.isBlank()) {
+                error = true
+            } else {
                 onAdd(
                     name,
                     emoji,
@@ -518,7 +522,18 @@ private fun AddDrawerDialog(
         },
     ) {
         Label("Name")
-        Input(value = name, onValueChange = { name = it.take(24) }, placeholder = "Bubble tea")
+        Input(
+            value = name,
+            onValueChange = { name = it.take(24); error = false },
+            placeholder = "Bubble tea",
+        )
+        if (error) {
+            Text(
+                text = "Name the drawer first.",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.destructive,
+            )
+        }
         Label("Sticker")
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             emojiChoices.chunked(6).forEach { row ->
@@ -552,7 +567,7 @@ private fun AddDrawerDialog(
         Label("Monthly budget (optional)")
         Input(
             value = text,
-            onValueChange = { text = it },
+            onValueChange = { text = Money.sanitizeAmount(it) },
             placeholder = "0",
             keyboardType = KeyboardType.Decimal,
             leading = {

@@ -133,6 +133,8 @@ class RewardsViewModel(private val container: AppContainer) : ViewModel() {
         weekly: Boolean,
     ) {
         if (title.isBlank() || goal <= 0) return
+        // A cap quest is one decision (stayed under or not), so its goal is always 1.
+        val effectiveGoal = if (kind == CustomChallengeKind.CATEGORY_CAP) 1 else goal
         viewModelScope.launch {
             val (start, end) = CustomChallenges.defaultWindow(Dates.todayEpochDay(), weekly)
             container.challengeRepository.add(
@@ -141,7 +143,7 @@ class RewardsViewModel(private val container: AppContainer) : ViewModel() {
                     description = kind.label,
                     emoji = emoji.take(2).ifBlank { "🎯" },
                     kind = kind.name,
-                    goal = goal,
+                    goal = effectiveGoal,
                     categoryId = categoryId,
                     targetMinor = targetMinor,
                     startEpoch = start,

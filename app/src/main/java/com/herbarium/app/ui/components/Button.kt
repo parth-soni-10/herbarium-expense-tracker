@@ -79,7 +79,8 @@ fun HerbButton(
     val shape = RoundedCornerShape(12.dp)
     Box(
         modifier = modifier
-            .height(size.height)
+            // A minimum, not a fixed height: a large font must not be cut off.
+            .defaultMinSize(minHeight = size.height)
             .graphicsLayer {
                 scaleX = if (enabled) scale else 1f
                 scaleY = if (enabled) scale else 1f

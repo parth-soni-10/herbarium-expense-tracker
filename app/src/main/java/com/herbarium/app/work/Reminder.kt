@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -82,19 +83,27 @@ class ReminderScheduler(private val context: Context) {
         }
     }
 
-    /** Immediate test notification, useful from Settings and for verifying permission. */
-    fun notifyNow(name: String, line: String) {
-        post(name, line, TEST_NOTIFICATION_ID)
+    /**
+     * Immediate test notification. Returns false when Android would drop it, so Settings
+     * can say so instead of claiming a note was sent.
+     */
+    fun notifyNow(name: String, line: String): Boolean {
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+        ensureChannel()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = context.getSystemService(NotificationManager::class.java)
+                ?.getNotificationChannel(CHANNEL_ID)
+            if (channel != null && channel.importance == NotificationManager.IMPORTANCE_NONE) return false
+        }
+        return post(name, line, TEST_NOTIFICATION_ID)
     }
 
     /** Posts the real daily reminder. Called by the alarm receiver. */
-    fun postDaily(name: String, line: String) {
-        post(name, line, NOTIFICATION_ID)
-    }
+    fun postDaily(name: String, line: String): Boolean = post(name, line, NOTIFICATION_ID)
 
-    private fun post(name: String, line: String, notificationId: Int) {
+    private fun post(name: String, line: String, notificationId: Int): Boolean {
         ensureChannel()
-        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(EXTRA_OPEN, OpenTarget.INBOX.route)
@@ -114,7 +123,7 @@ class ReminderScheduler(private val context: Context) {
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .build()
-        runCatching { manager.notify(notificationId, notification) }
+        return runCatching { manager.notify(notificationId, notification) }.isSuccess
     }
 
     private fun alarmPendingIntent(): PendingIntent = PendingIntent.getBroadcast(

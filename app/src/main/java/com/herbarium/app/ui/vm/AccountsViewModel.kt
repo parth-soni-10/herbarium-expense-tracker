@@ -42,6 +42,11 @@ data class AccountsUiState(
 ) {
     val bankBalances: List<AccountBalance> get() = balances.filter { !it.account.isGiftCard }
     val giftCards: List<AccountBalance> get() = balances.filter { it.account.isGiftCard }
+
+    /** The screen lists only live accounts, so the header counts the same rows. */
+    val visibleGiftCards: List<AccountBalance> get() = giftCards.filter { !it.account.isArchived }
+    val activeCount: Int get() = balances.count { !it.account.isArchived }
+    val activeGiftCardCount: Int get() = visibleGiftCards.size
 }
 
 class AccountsViewModel(private val container: AppContainer) : ViewModel() {
@@ -62,7 +67,8 @@ class AccountsViewModel(private val container: AppContainer) : ViewModel() {
             currency = settings.currency,
             accounts = accounts,
             balances = balances,
-            totalMinor = AccountMath.total(balances),
+            // Archived accounts are hidden from the list, so their money must not show in the total.
+            totalMinor = AccountMath.total(balances.filter { !it.account.isArchived }),
             moves = moves.take(12).map { move ->
                 AccountMoveRow(
                     id = move.id,

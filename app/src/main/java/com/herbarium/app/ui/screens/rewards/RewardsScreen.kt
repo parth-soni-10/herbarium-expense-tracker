@@ -83,12 +83,16 @@ fun RewardsScreen(container: AppContainer) {
     var galleryFilter by rememberSaveable { mutableStateOf(0) }
     var detail by remember { mutableStateOf<CollectibleState?>(null) }
     var addingQuest by remember { mutableStateOf(false) }
+    var removingQuest by remember { mutableStateOf<CustomChallengeProgress?>(null) }
 
     LaunchedEffect(Unit) {
         vm.events.collect { event ->
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             container.celebrate()
-            toaster.show("+${event.points} herb points · ${event.message}", "✨")
+            toaster.show(
+                if (event.points > 0) "+${event.points} herb points · ${event.message}" else event.message,
+                "✨",
+            )
         }
     }
 
@@ -204,7 +208,7 @@ fun RewardsScreen(container: AppContainer) {
                                 CustomQuestCard(
                                     quest = quest,
                                     onClaim = { vm.claimCustom(quest) },
-                                    onDelete = { vm.deleteCustom(quest) },
+                                    onDelete = { removingQuest = quest },
                                 )
                             }
                         }
@@ -325,6 +329,31 @@ fun RewardsScreen(container: AppContainer) {
         }
     }
 
+    val removing = removingQuest
+    if (removing != null) {
+        HerbDialog(
+            title = "Let this quest go?",
+            onDismiss = { removingQuest = null },
+            confirmText = "Remove",
+            confirmVariant = ButtonVariant.Destructive,
+            onConfirm = {
+                vm.deleteCustom(removing)
+                removingQuest = null
+            },
+        ) {
+            Text(
+                text = "${removing.challenge.emoji} ${removing.challenge.title}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.foreground,
+            )
+            Text(
+                text = "Points you already claimed stay. The quest itself goes away.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.mutedForeground,
+            )
+        }
+    }
+
     if (addingQuest) {
         CustomQuestDialog(
             categories = state.categories,
@@ -401,6 +430,7 @@ private fun CustomQuestDialog(
     var categoryId by remember { mutableStateOf(0L) }
     var targetText by remember { mutableStateOf("") }
     var weekly by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
 
     val goal = goalText.toIntOrNull() ?: 0
     val target = com.herbarium.app.util.Money.parseToMinor(targetText) ?: 0L
@@ -411,10 +441,33 @@ private fun CustomQuestDialog(
         title = "A quest of your own",
         onDismiss = onDismiss,
         confirmText = "Start quest",
-        onConfirm = { if (valid) onSave(title, kind, goal, categoryId, target, weekly) },
+        onConfirm = {
+            if (!valid) {
+                error = when {
+                    title.isBlank() -> "Give the quest a name."
+                    needsCategory && categoryId <= 0L -> "Choose a drawer for the cap."
+                    needsCategory && target <= 0L -> "Enter a cap above zero."
+                    else -> "Enter a number above zero."
+                }
+            } else {
+                onSave(title, kind, goal, categoryId, target, weekly)
+            }
+        },
     ) {
+        val problem = error
+        if (problem != null) {
+            Text(
+                text = problem,
+                style = MaterialTheme.typography.labelSmall,
+                color = herb.destructive,
+            )
+        }
         Label("What are you chasing?")
-        Input(value = title, onValueChange = { title = it.take(40) }, placeholder = "No takeaway week")
+        Input(
+            value = title,
+            onValueChange = { title = it.take(40); error = null },
+            placeholder = "No takeaway week",
+        )
         Label("Kind")
         Select(
             items = CustomChallengeKind.entries,
@@ -449,7 +502,7 @@ private fun CustomQuestDialog(
             Label("Cap")
             Input(
                 value = targetText,
-                onValueChange = { targetText = it },
+                onValueChange = { targetText = com.herbarium.app.util.Money.sanitizeAmount(it); error = null },
                 placeholder = "50.00",
                 keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
             )

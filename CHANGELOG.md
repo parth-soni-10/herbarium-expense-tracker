@@ -1,5 +1,45 @@
 # Changelog
 
+## 1.4.5
+
+- **Back works after a notification.** A notification used to change the app's start screen, so
+  the opened screen was the only one in the back stack and Back had nowhere to go. The app now
+  opens that screen on top of the current one. Back returns to the screen you were on, and on a
+  cold start it returns to Home. This covers the daily reminder and the bill check, and also
+  launcher shortcuts and shares.
+- **Money in yen is right.** Every amount was stored in cents but printed at a hundredth of the
+  value, so typing 500 on the keypad showed 50,000. The keypad, the ledger and the parser now use
+  one scale. Short amounts also stop calling a million "1.0k", and the smallest possible amount
+  no longer prints as a negative zero.
+- **CSV export keeps its columns.** Amounts of 1,000 or more were written with a comma inside an
+  unquoted field, so each row gained a column and every later value moved. Amounts are written as
+  a plain decimal now.
+- **Reset everything leaves nothing behind.** The undo list and the split rows survived a reset,
+  so Undo could put a wiped entry back into a clean ledger. Both are cleared with the rest.
+- **Forms say why they will not save.** The transfer amount, the balance correction, the opening
+  balance, the budget field, a new drawer and a recurring bill took letters and then the confirm
+  button did nothing. They take digits and one point only, and each form shows a short error line.
+- **Clearing a budget clears it.** An empty budget field used to save the old amount again. An
+  empty field now means zero.
+- **Accounts match their list.** Archived accounts were counted in the header total while their
+  rows were hidden, could be picked for a transfer, and a gift card list where every card was
+  archived showed an empty heading. The total, the count, the picker and the empty state all
+  follow the rows you can see.
+- **Small dead ends removed.** Removing the PIN left its dialog open. Send a test note claimed
+  success while Android was blocking notes. A switch that was disabled looked enabled.
+- **Entries and bills stay honest.** Editing an entry paid from two accounts dropped the second
+  part. Marking a bill paid could write an entry dated in the future. A category-cap quest could
+  never be claimed and paid out before its window closed.
+- **Quests.** Creating one no longer says "+0 herb points", and removing one asks first.
+- **Reach and reading.** A tall dialog or sheet could not scroll, so its buttons were out of
+  reach on a small screen, a large font or in landscape. A toast covered the Undo button. Buttons
+  no longer cut their labels at a large font size. Two date steppers now have names for TalkBack.
+- **No double screen.** After the phone restarted the app, a notification's screen was pushed a
+  second time. The launch intent is read once now.
+- Tests: `MoneyTest` (grouping, yen scale, short units, the amount filter), `CsvExporterTest`
+  (row shape, quoting, zero-decimal currency) and `CustomChallengesTest` (a cap pays only after
+  its window closes). 18 new cases, 54 unit tests in total.
+
 ## 1.4.4
 
 - **Back works after a notification.** A notification used to change the app's start screen, so
