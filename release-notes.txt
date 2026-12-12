@@ -1,2 +1,19 @@
-Back now works on a screen that a notification opened. It returns to the screen you were on, and to Home when the app was closed.
-Both reminder notifications (the daily note and the bill check) are fixed.
+Back now leaves a screen that a notification opened. If the app was closed, Back goes to Home.
+A yen amount is no longer saved 100 times too big.
+The CSV file keeps one column for each field, even when an amount is 1,000 or more.
+Reset everything also clears the undo list, so an old entry cannot come back.
+Amount fields take numbers only, and each form says why it will not save.
+Clearing a budget field sets it to zero instead of keeping the old value.
+Archived accounts no longer count in the total and cannot join a transfer.
+An all-archived gift card list no longer shows an empty heading.
+Removing the PIN closes the dialog.
+Send a test note now tells you when Android blocks notifications.
+Editing an entry paid from two accounts keeps both parts.
+Paid on a bill can no longer write an entry dated in the future.
+A stay-under-a-cap quest can now be won and claimed.
+A new quest no longer says +0 herb points, and asks before you remove one.
+Long dialogs and sheets scroll, so their buttons stay in reach.
+A toast no longer covers the Undo button.
+A switch that cannot move now looks switched off.
+A notification screen no longer opens twice after the phone restarts the app.
+Button labels are no longer cut off at a large font size.
