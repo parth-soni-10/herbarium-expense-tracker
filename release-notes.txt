@@ -1,3 +1,2 @@
-Forgot your PIN? The lock screen can now reset the app and open it.
-The update check now remembers a failed check and tells you about it.
-Suggestions go to a form, with GitHub as the fallback.
+Back now works on a screen that a notification opened. It returns to the screen you were on, and to Home when the app was closed.
+Both reminder notifications (the daily note and the bill check) are fixed.

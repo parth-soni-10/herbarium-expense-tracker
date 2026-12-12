@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.4
+
+- **Back works after a notification.** A notification used to change the app's start screen, so
+  the opened screen was the only one in the back stack. Back then had nowhere to go and the app
+  stayed put. The app now opens that screen on top of the current one. Back returns to the screen
+  you were on, and on a cold start it returns to Home.
+- This covers both notifications the app posts: the daily reminder and the bill check.
+- Launcher shortcuts and shares use the same path, so Back leaves those screens too.
+- Tests: a unit test checks every notification's target screen, and a device test presses Back
+  after both notifications, both on a cold start and with the app already open.
+
 ## 1.4.3
 
 - **A way out of the lock screen.** If you forget the PIN, `Forgot your PIN?` opens a dialog that

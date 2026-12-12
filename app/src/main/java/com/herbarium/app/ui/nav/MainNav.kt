@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,6 +20,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.herbarium.app.OpenRequest
 import com.herbarium.app.di.AppContainer
 import com.herbarium.app.ui.screens.add.AddScreen
 import com.herbarium.app.ui.screens.accounts.AccountsScreen
@@ -34,12 +36,19 @@ import com.herbarium.app.ui.screens.settings.SettingsScreen
 @Composable
 fun MainNav(
     container: AppContainer,
-    startDestination: String = "home",
+    openRequest: OpenRequest? = null,
     sharedText: String = "",
 ) {
     val navController = rememberNavController()
     val entry by navController.currentBackStackEntryAsState()
-    val route = entry?.destination?.route ?: startDestination
+    val route = entry?.destination?.route ?: "home"
+
+    // A notification, shortcut or share pushes its screen on top of the current one.
+    // Home stays underneath on a cold start, so Back always has somewhere to go.
+    LaunchedEffect(openRequest?.key) {
+        val request = openRequest ?: return@LaunchedEffect
+        navController.navigate(request.route) { launchSingleTop = true }
+    }
     val hideBar = route.startsWith("add") || route == "budget" || route == "accounts" ||
         route == "recurring" || route == "scribble" || route == "inbox"
 
@@ -54,7 +63,7 @@ fun MainNav(
     Box(Modifier.fillMaxSize()) {
         NavHost(
             navController = navController,
-            startDestination = startDestination,
+            startDestination = "home",
             modifier = Modifier.fillMaxSize(),
             enterTransition = {
                 fadeIn(spring(stiffness = 520f)) +

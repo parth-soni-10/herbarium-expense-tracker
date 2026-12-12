@@ -18,6 +18,7 @@ import androidx.work.WorkerParameters
 import com.herbarium.app.EXTRA_OPEN
 import com.herbarium.app.HerbariumApp
 import com.herbarium.app.MainActivity
+import com.herbarium.app.OpenTarget
 import com.herbarium.app.R
 import com.herbarium.app.data.prefs.SettingsRepository
 import com.herbarium.app.data.prefs.UserSettings
@@ -96,7 +97,7 @@ class ReminderScheduler(private val context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(EXTRA_OPEN, "inbox")
+            putExtra(EXTRA_OPEN, OpenTarget.INBOX.route)
         }
         val pending = PendingIntent.getActivity(
             context,
@@ -307,7 +308,7 @@ class BillReminderWorker(
         }
         val intent = Intent(applicationContext, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(EXTRA_OPEN, "recurring")
+            putExtra(EXTRA_OPEN, OpenTarget.RECURRING.route)
         }
         val pending = PendingIntent.getActivity(
             applicationContext,
