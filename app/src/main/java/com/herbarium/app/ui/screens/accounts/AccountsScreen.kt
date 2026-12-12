@@ -132,7 +132,7 @@ fun AccountsScreen(
                     ) {
                         Dot(colors.primary, 8.dp)
                         Text(
-                            "${state.balances.size} accounts · ${state.giftCards.size} gift cards",
+                            "${state.activeCount} accounts · ${state.activeGiftCardCount} gift cards",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.mutedForeground,
                         )
@@ -155,7 +155,7 @@ fun AccountsScreen(
             item(key = "gift_title") {
                 SectionTitle("Gift cards") { Text("Loaded · spent", style = MaterialTheme.typography.labelSmall, color = colors.mutedForeground) }
             }
-            if (state.giftCards.isEmpty()) {
+            if (state.visibleGiftCards.isEmpty()) {
                 item(key = "gift_empty") {
                     EmptyBlock(
                         emoji = "🎁",
@@ -164,7 +164,7 @@ fun AccountsScreen(
                     )
                 }
             } else {
-                items(state.giftCards.filter { !it.account.isArchived }, key = { "gift_${it.account.id}" }) { balance ->
+                items(state.visibleGiftCards, key = { "gift_${it.account.id}" }) { balance ->
                     GiftCardRow(
                         balance = balance,
                         currency = state.currency,
@@ -516,13 +516,17 @@ private fun TransferSheet(
 ) {
     val accounts = remember { mutableStateOf(emptyList<com.herbarium.app.domain.Account>()) }
     LaunchedEffect(Unit) {
-        container.accountsRepository.accounts.collect { accounts.value = it }
+        // Archived accounts cannot take part in a transfer.
+        container.accountsRepository.accounts.collect { all ->
+            accounts.value = all.filter { !it.isArchived }
+        }
     }
     val available = accounts.value
     var fromId by remember { mutableStateOf(1L) }
     var toId by remember { mutableStateOf(initialTo) }
     var amount by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
 
     HerbSheet(visible = true, onDismiss = onDismiss) {
         Text("Move money", style = MaterialTheme.typography.headlineSmall, color = herb.foreground)
@@ -555,17 +559,26 @@ private fun TransferSheet(
         Label("Amount")
         Input(
             value = amount,
-            onValueChange = { amount = it },
+            onValueChange = { amount = Money.sanitizeAmount(it); error = null },
             placeholder = "0.00",
             keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
             leading = { Text(currency.symbol, color = herb.mutedForeground) },
             modifier = Modifier.padding(top = 6.dp),
         )
+        val problem = error
+        if (problem != null) {
+            Text(
+                text = problem,
+                modifier = Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = herb.destructive,
+            )
+        }
         Spacer(Modifier.height(12.dp))
         Label("Note")
         Input(
             value = note,
-            onValueChange = { note = it },
+            onValueChange = { note = it.take(60) },
             placeholder = "Gift card top-up",
             modifier = Modifier.padding(top = 6.dp),
         )
@@ -576,7 +589,11 @@ private fun TransferSheet(
                 "Move it",
                 onClick = {
                     val minor = Money.parseToMinor(amount)
-                    if (minor != null && minor > 0) onConfirm(fromId, toId, minor, note)
+                    when {
+                        minor == null || minor <= 0L -> error = "Enter an amount above zero."
+                        fromId == toId -> error = "Choose two different accounts."
+                        else -> onConfirm(fromId, toId, minor, note)
+                    }
                 },
                 modifier = Modifier.weight(1f),
             )
@@ -592,13 +609,18 @@ private fun BalanceDialog(
     onConfirm: (Long) -> Unit,
 ) {
     var value by remember { mutableStateOf(Money.centsToInput(balance.balanceMinor)) }
+    var error by remember { mutableStateOf(false) }
     HerbDialog(
         title = "Correct ${balance.account.name}",
         onDismiss = onDismiss,
         confirmText = "Set balance",
         onConfirm = {
             val minor = Money.parseToMinor(value)
-            if (minor != null) onConfirm(minor)
+            when {
+                minor != null -> onConfirm(minor)
+                value.isBlank() -> onConfirm(0L)
+                else -> error = true
+            }
         },
     ) {
         Text(
@@ -608,11 +630,18 @@ private fun BalanceDialog(
         )
         Input(
             value = value,
-            onValueChange = { value = it },
+            onValueChange = { value = Money.sanitizeAmount(it); error = false },
             placeholder = "0.00",
             keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
             leading = { Text(currency.symbol, color = herb.mutedForeground) },
         )
+        if (error) {
+            Text(
+                text = "Use digits only, like 120 or 120.50.",
+                style = MaterialTheme.typography.labelSmall,
+                color = herb.destructive,
+            )
+        }
     }
 }
 
@@ -655,6 +684,7 @@ private fun AccountEditorSheet(
     var emoji by remember { mutableStateOf(existing?.emoji ?: "🏦") }
     var kind by remember { mutableStateOf(existing?.kind ?: AccountKind.BANK) }
     var opening by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf(false) }
 
     HerbSheet(visible = true, onDismiss = onDismiss) {
         Text(
@@ -669,7 +699,20 @@ private fun AccountEditorSheet(
             modifier = Modifier.padding(top = 3.dp, bottom = 14.dp),
         )
         Label("Name")
-        Input(value = name, onValueChange = { name = it }, placeholder = "My bank", modifier = Modifier.padding(top = 6.dp))
+        Input(
+            value = name,
+            onValueChange = { name = it.take(24); error = false },
+            placeholder = "My bank",
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        if (error) {
+            Text(
+                text = "Give the account a name first.",
+                style = MaterialTheme.typography.labelSmall,
+                color = herb.destructive,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f)) {
@@ -692,7 +735,7 @@ private fun AccountEditorSheet(
             Label("Opening balance")
             Input(
                 value = opening,
-                onValueChange = { opening = it },
+                onValueChange = { opening = Money.sanitizeAmount(it) },
                 placeholder = "0.00",
                 keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
                 leading = { Text(currency.symbol, color = herb.mutedForeground) },
@@ -705,7 +748,9 @@ private fun AccountEditorSheet(
             HerbButton(
                 if (existing == null) "Add account" else "Save",
                 onClick = {
-                    if (name.isNotBlank()) {
+                    if (name.isBlank()) {
+                        error = true
+                    } else {
                         onSave(name, kind, emoji, Money.parseToMinor(opening) ?: 0L)
                     }
                 },

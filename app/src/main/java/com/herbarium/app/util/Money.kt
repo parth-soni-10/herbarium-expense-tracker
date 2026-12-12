@@ -23,29 +23,54 @@ enum class Currency(val code: String, val symbol: String, val decimals: Int = 2)
 
 object Money {
 
+    /**
+     * Every amount is stored in hundredths of a unit, whatever the currency. A currency
+     * with no minor unit only changes how the number is printed, never what it means,
+     * so the keypad, the formatter and the parser always agree.
+     */
+    private const val MINOR_PER_UNIT = 100L
+
+    private fun absOf(minor: Long): Long = if (minor == Long.MIN_VALUE) 0L else kotlin.math.abs(minor)
+
     fun format(minor: Long, currency: Currency, showSymbol: Boolean = true): String {
         val negative = minor < 0
-        val abs = if (minor == Long.MIN_VALUE) 0L else kotlin.math.abs(minor)
-        val divisor = if (currency.decimals == 0) 1L else 100L
-        val whole = abs / divisor
-        val fraction = abs % 100
+        val abs = absOf(minor)
+        val whole = abs / MINOR_PER_UNIT
+        val fraction = abs % MINOR_PER_UNIT
         val grouped = group(whole)
         val body = if (currency.decimals == 0) {
             grouped
         } else {
             "$grouped.${fraction.toString().padStart(2, '0')}"
         }
-        val sign = if (negative) "-" else ""
+        val sign = if (negative && abs != 0L) "-" else ""
         return if (showSymbol) "$sign${currency.symbol}$body" else "$sign$body"
     }
 
+    /** The amount as a plain decimal with no grouping and no symbol, for files. */
+    fun plain(minor: Long, currency: Currency): String {
+        val negative = minor < 0
+        val abs = absOf(minor)
+        val whole = abs / MINOR_PER_UNIT
+        val body = if (currency.decimals == 0) {
+            whole.toString()
+        } else {
+            "$whole.${(abs % MINOR_PER_UNIT).toString().padStart(2, '0')}"
+        }
+        return if (negative) "-$body" else body
+    }
+
     fun formatShort(minor: Long, currency: Currency): String {
-        val abs = kotlin.math.abs(minor)
+        val abs = absOf(minor)
         val symbol = currency.symbol
         val sign = if (minor < 0) "-" else ""
-        val major = abs / 100
+        val major = abs / MINOR_PER_UNIT
         return when {
-            major >= 1_000_000 -> "$sign$symbol${major / 1_000_000}.${(major % 1_000_000) / 100_000}k"
+            major >= 1_000_000 -> {
+                val millions = major / 1_000_000
+                val tenths = (major % 1_000_000) / 100_000
+                if (tenths == 0L) "$sign$symbol${millions}m" else "$sign$symbol$millions.${tenths}m"
+            }
             major >= 1_000 -> {
                 val thousands = major / 1_000
                 val tenths = (major % 1_000) / 100
@@ -77,12 +102,29 @@ object Money {
         }.getOrNull()
     }
 
+    /**
+     * Keeps a typed amount to digits and one decimal point, so a number field cannot hold
+     * letters, a second point or an endless string.
+     */
+    fun sanitizeAmount(raw: String, maxWholeDigits: Int = 9): String {
+        val kept = raw.filter { it.isDigit() || it == '.' }
+        val firstDot = kept.indexOf('.')
+        val body = if (firstDot < 0) {
+            kept
+        } else {
+            kept.substring(0, firstDot) + "." + kept.substring(firstDot + 1).replace(".", "")
+        }
+        val whole = body.substringBefore('.').take(maxWholeDigits)
+        val fraction = body.substringAfter('.', "").take(2)
+        return if (body.contains('.')) "${whole.ifEmpty { "0" }}.$fraction" else whole
+    }
+
     fun centsToInput(minor: Long): String {
         if (minor == 0L) return ""
         val negative = minor < 0
-        val abs = kotlin.math.abs(minor)
-        val whole = abs / 100
-        val fraction = abs % 100
+        val abs = absOf(minor)
+        val whole = abs / MINOR_PER_UNIT
+        val fraction = abs % MINOR_PER_UNIT
         val body = if (fraction == 0L) whole.toString() else "$whole.${fraction.toString().padStart(2, '0')}"
         return if (negative) "-$body" else body
     }

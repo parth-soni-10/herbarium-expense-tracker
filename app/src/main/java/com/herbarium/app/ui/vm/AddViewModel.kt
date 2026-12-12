@@ -95,6 +95,10 @@ class AddViewModel(private val container: AppContainer) : ViewModel() {
         if (expenseId <= 0L || _state.value.loaded) return
         viewModelScope.launch {
             val expense = container.expenseRepository.byId(expenseId) ?: return@launch
+            // An entry paid from two accounts keeps its split when it is edited, otherwise
+            // saving the edit would quietly drop the second half.
+            val second = container.expenseRepository.splitsFor(expenseId)
+                .firstOrNull { it.accountId != expense.accountId }
             _state.update {
                 it.copy(
                     amount = Money.centsToInput(expense.amountMinor),
@@ -105,6 +109,10 @@ class AddViewModel(private val container: AppContainer) : ViewModel() {
                     editingId = expense.id,
                     loaded = true,
                     isIncome = expense.isIncome,
+                    splitEnabled = second != null && !expense.isIncome,
+                    splitAccountId = second?.accountId ?: 0L,
+                    splitAmountText = second?.let { split -> Money.centsToInput(split.amountMinor) }
+                        ?: "",
                 )
             }
         }

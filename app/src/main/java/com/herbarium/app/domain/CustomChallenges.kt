@@ -85,10 +85,15 @@ object CustomChallenges {
                 count
             }
             CustomChallengeKind.CATEGORY_CAP -> {
-                val spent = inRange
-                    .filter { !it.isIncome && it.categoryId == challenge.categoryId }
-                    .sumOf { it.amountMinor }
-                if (spent <= challenge.targetMinor) 1 else 0
+                // A cap is only proven once the window has closed, so it cannot be claimed early.
+                if (today < challenge.endEpoch) {
+                    0
+                } else {
+                    val spent = inRange
+                        .filter { !it.isIncome && it.categoryId == challenge.categoryId }
+                        .sumOf { it.amountMinor }
+                    if (spent <= challenge.targetMinor) 1 else 0
+                }
             }
         }
         return CustomChallengeProgress(

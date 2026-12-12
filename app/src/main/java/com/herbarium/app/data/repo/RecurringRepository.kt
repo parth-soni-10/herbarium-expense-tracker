@@ -65,12 +65,14 @@ class RecurringRepository(
     suspend fun pay(id: Long): RecurringPayResult? = withContext(Dispatchers.IO) {
         val item = dao.byId(id) ?: return@withContext null
         val account = db.accountDao().byId(item.accountId)
+        // A schedule may be dated ahead; the entry it writes must not sit in the future.
+        val paidDay = minOf(item.nextEpochDay, Dates.todayEpochDay())
         val result = expenses.save(
             id = 0L,
             amountMinor = item.amountMinor,
             categoryId = item.categoryId,
             note = item.note.ifBlank { item.title },
-            epochDay = item.nextEpochDay,
+            epochDay = paidDay,
             accountId = item.accountId,
             giftCardLast4 = account?.last4 ?: "",
             isIncome = item.isIncome,
@@ -83,7 +85,7 @@ class RecurringRepository(
         RecurringPayResult(
             title = item.title,
             amountMinor = item.amountMinor,
-            paidEpochDay = item.nextEpochDay,
+            paidEpochDay = paidDay,
             nextEpochDay = next,
             entryId = result.id,
         )

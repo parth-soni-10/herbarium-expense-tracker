@@ -112,7 +112,8 @@ fun HerbariumRoot(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
-                            .padding(bottom = 96.dp)
+                            // Sit above the undo row, so a toast never covers its button.
+                            .padding(bottom = 150.dp)
                             .padding(horizontal = 18.dp),
                     )
                     CelebrationOverlay(

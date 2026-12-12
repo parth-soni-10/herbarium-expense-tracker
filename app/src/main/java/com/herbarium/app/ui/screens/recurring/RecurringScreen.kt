@@ -28,6 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -400,6 +402,7 @@ private fun RecurringEditor(
     var frequency by remember { mutableStateOf(item?.frequency ?: seed?.frequency ?: Frequency.MONTHLY) }
     var nextDay by remember { mutableStateOf(item?.nextEpochDay ?: today) }
     var note by remember { mutableStateOf(item?.note ?: seed?.note ?: "") }
+    var error by remember { mutableStateOf<String?>(null) }
 
     HerbSheet(visible = true, onDismiss = onDismiss) {
         Text(
@@ -416,7 +419,7 @@ private fun RecurringEditor(
         Label("What is it?")
         Input(
             value = title,
-            onValueChange = { title = it },
+            onValueChange = { title = it.take(60); error = null },
             placeholder = "Rent, Spotify, payday…",
             modifier = Modifier.padding(top = 6.dp),
         )
@@ -424,12 +427,21 @@ private fun RecurringEditor(
         Label("Amount")
         Input(
             value = amount,
-            onValueChange = { amount = it },
+            onValueChange = { amount = Money.sanitizeAmount(it); error = null },
             placeholder = "0.00",
             keyboardType = KeyboardType.Decimal,
             leading = { Text(currency.symbol, color = colors.mutedForeground) },
             modifier = Modifier.padding(top = 6.dp),
         )
+        val problem = error
+        if (problem != null) {
+            Text(
+                text = problem,
+                modifier = Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.destructive,
+            )
+        }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f)) {
@@ -475,6 +487,7 @@ private fun RecurringEditor(
         ) {
             StepDate(
                 direction = ChevronDirection.Left,
+                label = "One day earlier",
                 onClick = { nextDay -= 1 },
             )
             Box(
@@ -493,6 +506,7 @@ private fun RecurringEditor(
             }
             StepDate(
                 direction = ChevronDirection.Right,
+                label = "One day later",
                 onClick = { nextDay += 1 },
             )
         }
@@ -500,7 +514,7 @@ private fun RecurringEditor(
         Label("Note (optional)")
         Input(
             value = note,
-            onValueChange = { note = it },
+            onValueChange = { note = it.take(120) },
             placeholder = "A quiet note for this bill",
             modifier = Modifier.padding(top = 6.dp),
         )
@@ -511,18 +525,24 @@ private fun RecurringEditor(
                 if (item == null) "Add schedule" else "Save",
                 onClick = {
                     val minor = Money.parseToMinor(amount)
-                    if (minor != null && minor > 0 && title.isNotBlank()) {
-                        onSave(
-                            title,
-                            minor,
-                            categoryId,
-                            accountId,
-                            frequency,
-                            nextDay,
-                            note,
-                            item?.createdAt ?: System.currentTimeMillis(),
-                        )
+                    if (minor == null || minor <= 0L) {
+                        error = "Enter an amount above zero."
+                        return@HerbButton
                     }
+                    if (title.isBlank()) {
+                        error = "Give the payment a name."
+                        return@HerbButton
+                    }
+                    onSave(
+                        title,
+                        minor,
+                        categoryId,
+                        accountId,
+                        frequency,
+                        nextDay,
+                        note,
+                        item?.createdAt ?: System.currentTimeMillis(),
+                    )
                 },
                 modifier = Modifier.weight(1f),
             )
@@ -533,6 +553,7 @@ private fun RecurringEditor(
 @Composable
 private fun StepDate(
     direction: ChevronDirection,
+    label: String,
     onClick: () -> Unit,
 ) {
     Box(
@@ -540,6 +561,7 @@ private fun StepDate(
             .clip(RoundedCornerShape(12.dp))
             .background(herb.muted)
             .clickable(onClick = onClick)
+            .semantics { contentDescription = label }
             .padding(horizontal = 13.dp, vertical = 11.dp),
         contentAlignment = Alignment.Center,
     ) {

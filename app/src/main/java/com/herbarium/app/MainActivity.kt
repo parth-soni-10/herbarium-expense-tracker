@@ -25,7 +25,9 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         FrameRate.applyMaxDisplayMode(this)
-        readIntent(intent)
+        // After the process is killed and restored, the nav stack is already back.
+        // Reading the old intent again would push the same screen a second time.
+        if (savedInstanceState == null) readIntent(intent)
 
         val container = (application as HerbariumApp).container
         // Do not hold the splash for data: the first frame is a themed skeleton and Room warms

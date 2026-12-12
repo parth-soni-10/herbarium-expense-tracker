@@ -120,13 +120,23 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             val current = state.value.settings
             val seed = (System.currentTimeMillis() / 86_400_000L).toInt()
-            withContext(Dispatchers.IO) {
+            val shown = withContext(Dispatchers.IO) {
                 container.reminders.notifyNow(
                     name = current.mascotName,
                     line = container.voice.reminder(seed),
                 )
             }
-            _events.emit(SettingsEvent.Message("A test note is on its way.", "🔔"))
+            // Say so when Android blocks the note, instead of claiming it was sent.
+            _events.emit(
+                if (shown) {
+                    SettingsEvent.Message("A test note is on its way.", "🔔")
+                } else {
+                    SettingsEvent.Message(
+                        "Notifications are off for Herbarium. Allow them in your phone settings, then try again.",
+                        "🌙",
+                    )
+                },
+            )
         }
     }
 
@@ -232,7 +242,8 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 return@launch
             }
             container.sessionUnlocked.value = true
-            _events.emit(SettingsEvent.Message("PIN removed. The apothecary is open.", "🔓"))
+            // A PIN result closes the dialog; a plain message would leave it open.
+            _events.emit(SettingsEvent.PinResult(true, "PIN removed. The apothecary is open."))
         }
     }
 
