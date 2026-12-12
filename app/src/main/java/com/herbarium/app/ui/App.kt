@@ -29,6 +29,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.herbarium.app.BuildConfig
+import com.herbarium.app.OpenRequest
 import com.herbarium.app.data.prefs.ThemeMode
 import com.herbarium.app.data.prefs.UserSettings
 import com.herbarium.app.di.AppContainer
@@ -47,7 +48,7 @@ import com.herbarium.app.ui.theme.herb
 @Composable
 fun HerbariumRoot(
     container: AppContainer,
-    startDestination: String = "home",
+    openRequest: OpenRequest? = null,
     sharedText: String = "",
 ) {
     val context = LocalView.current.context
@@ -96,7 +97,7 @@ fun HerbariumRoot(
                     update.blocked -> UpdateRequiredScreen(container = container, state = update)
                     settings.pinEnabled && !unlocked ->
                         LockScreen(container = container, settings = settings, onUnlocked = {})
-                    else -> MainNav(container, startDestination = startDestination, sharedText = sharedText)
+                    else -> MainNav(container, openRequest = openRequest, sharedText = sharedText)
                 }
                 if (!update.blocked) {
                     UndoHost(

@@ -22,8 +22,8 @@ android {
         applicationId = "com.herbarium.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 9
-        versionName = "1.4.3"
+        versionCode = 10
+        versionName = "1.4.4"
         // Preview builds skip update checks; CI publishes them from the develop branch.
         buildConfigField("boolean", "PREVIEW", "false")
         // Optional free suggestion form (Google Forms). Empty means the GitHub issue page.

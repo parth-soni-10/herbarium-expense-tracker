@@ -16,7 +16,8 @@ const val EXTRA_OPEN = "com.herbarium.app.OPEN"
 
 class MainActivity : FragmentActivity() {
 
-    private var startRoute by mutableStateOf("home")
+    private var openRequest by mutableStateOf<OpenRequest?>(null)
+    private var openCount = 0L
     private var sharedText by mutableStateOf("")
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -32,7 +33,7 @@ class MainActivity : FragmentActivity() {
         setContent {
             HerbariumRoot(
                 container = container,
-                startDestination = startRoute,
+                openRequest = openRequest,
                 sharedText = sharedText,
             )
         }
@@ -40,42 +41,47 @@ class MainActivity : FragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         readIntent(intent)
     }
 
+    /**
+     * Turns the intent into a screen to open on top of what is showing. Home stays
+     * underneath, so Back returns to the previous screen and never gets stuck.
+     */
     private fun readIntent(intent: Intent?) {
         if (intent == null) return
-        when (intent.getStringExtra(EXTRA_OPEN)) {
-            "inbox" -> {
-                startRoute = "inbox"
-                return
-            }
-            "recurring" -> {
-                startRoute = "recurring"
-                return
-            }
+        OpenTarget.fromExtra(intent.getStringExtra(EXTRA_OPEN))?.let { target ->
+            open(target)
+            return
         }
         if (intent.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
             val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty().trim().take(300)
             if (text.isNotBlank()) {
                 sharedText = text
-                startRoute = "scribble"
+                open(OpenTarget.SCRIBBLE)
                 return
             }
         }
         val shortcut = intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID)
-        startRoute = when (intent.action) {
-            "com.herbarium.app.NEW_EXPENSE" -> "add"
-            "com.herbarium.app.SCRIBBLE" -> "scribble"
-            "com.herbarium.app.REWARDS" -> "rewards"
-            "com.herbarium.app.ACCOUNTS" -> "accounts"
+        val target = when (intent.action) {
+            "com.herbarium.app.NEW_EXPENSE" -> OpenTarget.ADD
+            "com.herbarium.app.SCRIBBLE" -> OpenTarget.SCRIBBLE
+            "com.herbarium.app.REWARDS" -> OpenTarget.REWARDS
+            "com.herbarium.app.ACCOUNTS" -> OpenTarget.ACCOUNTS
             else -> when (shortcut) {
-                "new_expense" -> "add"
-                "scribble" -> "scribble"
-                "rewards" -> "rewards"
-                "accounts" -> "accounts"
-                else -> "home"
+                "new_expense" -> OpenTarget.ADD
+                "scribble" -> OpenTarget.SCRIBBLE
+                "rewards" -> OpenTarget.REWARDS
+                "accounts" -> OpenTarget.ACCOUNTS
+                else -> null
             }
         }
+        if (target != null) open(target)
+    }
+
+    private fun open(target: OpenTarget) {
+        openCount += 1
+        openRequest = OpenRequest(target.route, openCount)
     }
 }
