@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.4.6
+
+- **CSV keeps income.** The file had no income column, so an export and a read back turned
+  income into spending. The last column is now `income`, written as 1 or 0, and a new
+  **Merge a CSV** row reads a file back into the ledger. A file from an older version still
+  reads, and a missing income counts as zero.
+- **A restore lands in the right account.** A merged backup kept the account id from the file,
+  which could point at another account or at an id this phone does not have. The restore now
+  writes entries, splits and bills into the account that was in use when it started.
+- **A turn no longer worries the form.** A device test now turns the phone while an amount is
+  half typed on Add, and fails if the amount is lost or the app restarts.
+- **One swipe to remove.** The note and drawer rows shared two copies of the same swipe code;
+  both now use one helper with the same red tray, the same threshold and the same behaviour.
+- Tests: `CsvImporterTest` (an exported file, an older five-column file, a blank income, quoted
+  notes, a byte-order mark, bad rows), and a device test for the restore account.
+
 ## 1.4.5
 
 - **Back works after a notification.** A notification used to change the app's start screen, so

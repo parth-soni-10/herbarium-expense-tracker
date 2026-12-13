@@ -12,7 +12,7 @@ import kotlinx.coroutines.withContext
 class CsvExporter {
 
     companion object {
-        const val HEADER = "date,category,amount,currency,note"
+        const val HEADER = "date,category,amount,currency,note,income"
     }
 
     suspend fun write(
@@ -33,6 +33,7 @@ class CsvExporter {
                         amountMinor = row.amountMinor,
                         currency = currency,
                         note = row.note,
+                        isIncome = row.isIncome,
                     ),
                 )
                 writer.write("\n")
@@ -48,6 +49,7 @@ class CsvExporter {
         amountMinor: Long,
         currency: Currency,
         note: String,
+        isIncome: Boolean = false,
     ): String = buildString {
         append(date)
         append(',')
@@ -59,6 +61,9 @@ class CsvExporter {
         append(currency.code)
         append(',')
         append(escape(note))
+        append(',')
+        // Last column on purpose: an older file reads the same five columns before it.
+        append(if (isIncome) "1" else "0")
     }
 
     internal fun escape(value: String): String {

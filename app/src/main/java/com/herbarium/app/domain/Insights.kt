@@ -37,6 +37,7 @@ fun Expense.toUi(category: Category?) = ExpenseUi(
     note = note,
     epochDay = epochDay,
     createdAt = createdAt,
+    isIncome = isIncome,
 )
 
 /** Pure aggregation helpers. All inputs are plain lists so this is safe off the main thread. */

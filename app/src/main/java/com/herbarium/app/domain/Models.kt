@@ -48,6 +48,7 @@ data class ExpenseUi(
     val note: String,
     val epochDay: Long,
     val createdAt: Long,
+    val isIncome: Boolean = false,
 )
 
 @Immutable

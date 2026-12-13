@@ -18,12 +18,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,6 +55,7 @@ import com.herbarium.app.ui.components.Input
 import com.herbarium.app.ui.components.Label
 import com.herbarium.app.ui.components.LocalToaster
 import com.herbarium.app.ui.components.Progress
+import com.herbarium.app.ui.components.SwipeToRemove
 import com.herbarium.app.ui.theme.herb
 import com.herbarium.app.ui.vm.BudgetViewModel
 import com.herbarium.app.ui.vm.BudgetUiState
@@ -150,7 +146,7 @@ fun BudgetScreen(container: AppContainer, onBack: () -> Unit) {
             items(state.categories, key = { it.id }) { category ->
                 val jar = state.jars.firstOrNull { it.category.id == category.id }
                 val spent = state.spends.firstOrNull { it.category.id == category.id }?.spentMinor ?: 0L
-                SwipeToDeleteDrawer(onDelete = { deleting = category }) {
+                SwipeToRemove(onRemove = { deleting = category }, springBack = true) {
                     BudgetRow(
                         category = category,
                         spentMinor = spent,
@@ -292,57 +288,6 @@ private fun BudgetSummary(state: BudgetUiState) {
                 "🗓" to if (stats.daysLeft == 1) "1 day" else "${stats.daysLeft} days",
             ),
         )
-    }
-}
-
-/**
- * Swipe a drawer either way to ask about removing it. The row springs back while
- * the question is open.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SwipeToDeleteDrawer(
-    onDelete: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    val colors = herb
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            if (value != SwipeToDismissBoxValue.Settled) onDelete()
-            false
-        },
-        positionalThreshold = { distance -> distance * 0.35f },
-    )
-    SwipeToDismissBox(
-        state = dismissState,
-        enableDismissFromStartToEnd = true,
-        enableDismissFromEndToStart = true,
-        backgroundContent = {
-            val fromStart = dismissState.dismissDirection == SwipeToDismissBoxValue.StartToEnd
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(colors.destructive)
-                    .clearAndSetSemantics { },
-                contentAlignment = if (fromStart) Alignment.CenterStart else Alignment.CenterEnd,
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 22.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text("🗑", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        text = "Remove",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = colors.destructiveForeground,
-                    )
-                }
-            }
-        },
-    ) {
-        content()
     }
 }
 
