@@ -112,7 +112,8 @@ jobs:
   # The device tests boot an emulator, so they run on main only: a pull request or a
   # feature push stops after the fast build job above.
   device-tests:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Automatic runs on main only. workflow_dispatch is the manual lever for a re-run.
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -140,8 +141,14 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      # The action turns KVM on, boots headless and keeps animations off. That is the whole
-      # emulator workaround: without KVM an x86_64 image is too slow to be reliable.
+      # /dev/kvm exists on the hosted runner but only root can open it: the kvm group is
+      # empty. The emulator refuses software CPU emulation, so without this line it never
+      # boots ("ProbeKVM: This user doesn't have permissions to use KVM").
+      - name: Let the emulator open /dev/kvm
+        run: |
+          sudo chmod 666 /dev/kvm
+          ls -l /dev/kvm
+
       - name: Run the device tests on an emulator
         uses: ReactiveCircus/android-emulator-runner@v2
         with:
@@ -149,6 +156,7 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
+          disable-linux-hw-accel: false
           script: ./gradlew :app:connectedDebugAndroidTest --stacktrace
 
   stable-release:
