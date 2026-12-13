@@ -22,6 +22,8 @@ android {
         applicationId = "com.herbarium.app"
         minSdk = 24
         targetSdk = 36
+        // CI republishes stable-latest on a push to main only when app files change;
+        // a push that touches only docs or CI leaves the release alone.
         versionCode = 11
         versionName = "1.4.5"
         // Preview builds skip update checks; CI publishes them from the develop branch.
