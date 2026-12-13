@@ -80,7 +80,11 @@ The app only reads `stable-latest`. A preview build installs as
 ## Before you open a pull request
 
 - The debug build compiles.
-- Unit tests pass. Device tests pass if you changed the database.
+- `./gradlew :app:lintDebug` is clean. CI runs it on every push and pull request
+  and fails the job on an error.
+- Unit tests pass. CI runs them on every push and pull request.
+- Device tests pass if you changed the database. CI runs all of them on an
+  emulator after a push to `main`, so a pull request stays quick.
 - New schema? Add a migration and a migration test.
 - New UI text? Plain English, short sentences, no jargon.
 - New dependency? Say why in the PR. Check the licence first.
