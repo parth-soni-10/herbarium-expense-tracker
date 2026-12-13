@@ -16,7 +16,7 @@ import androidx.compose.ui.platform.LocalView
  * 1. At startup pin the window to the highest-refresh display mode (the only way to force
  *    some panels out of their 60Hz default), keeping the highest resolution among equals.
  * 2. While a celebration / physics animation is on screen, request the maximum frame rate
- *    from the window's surface via View.setRequestedFrameRate (API 30+). This is the public
+ *    from the window's surface via View.setRequestedFrameRate (API 35+). This is the public
  *    surface-level equivalent of Surface.setFrameRate(frameRate, FRAME_RATE_COMPATIBILITY_FIXED_SOURCE),
  *    and on API 31+ the platform promotes it to FrameRateCategory.HIGH internally.
  * 3. Everything degrades silently to 60Hz panels (we simply use the max mode available).
@@ -67,7 +67,8 @@ object FrameRate {
 @Composable
 fun HighFrameRateWhile(active: Boolean, maxRefreshRate: Float) {
     val view = LocalView.current
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+    // View.setRequestedFrameRate arrived in API 35; below it the request is skipped.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
     DisposableEffect(active, view) {
         if (active) runCatching { view.setRequestedFrameRate(maxRefreshRate) }
         onDispose {
