@@ -152,16 +152,54 @@ jobs:
       - name: Run the device tests on an emulator
         uses: ReactiveCircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: 36
           target: google_apis
           arch: x86_64
           disable-animations: true
           disable-linux-hw-accel: false
           script: ./gradlew :app:connectedDebugAndroidTest --stacktrace
 
+  # Decides whether this run has an app change in it. A push that only touches
+  # CI files, docs or other non-app files must not republish stable-latest.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      app: ${{ steps.app.outputs.app }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Did this run touch the app?
+        id: app
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != "push" ]; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          before='${{ github.event.before }}'
+          if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ]; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --quiet "$before" "$GITHUB_SHA" -- \
+            app baselineprofile macrobenchmark gradle \
+            build.gradle.kts settings.gradle.kts gradle.properties \
+            gradlew gradlew.bat release-notes.txt; then
+            echo "app=false" >> "$GITHUB_OUTPUT"
+            echo "No app files changed: stable-latest is left alone."
+          else
+            echo "app=true" >> "$GITHUB_OUTPUT"
+            echo "App files changed: stable-latest is republished."
+          fi
+
   stable-release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: build
+    # Publish on a manual run, and on a push to main that changed the app.
+    if: |
+      needs.build.result == 'success' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.app == 'true'))
+    needs: [build, changes]
     runs-on: ubuntu-latest
     permissions:
       contents: write
