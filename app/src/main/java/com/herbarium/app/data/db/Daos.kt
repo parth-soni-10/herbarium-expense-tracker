@@ -160,9 +160,6 @@ interface AccountDao {
     @Query("UPDATE accounts SET last4 = :last4 WHERE id = :id")
     suspend fun setLast4(id: Long, last4: String)
 
-    @Query("UPDATE accounts SET openingBalanceMinor = :minor WHERE id = :id")
-    suspend fun setOpeningBalance(id: Long, minor: Long)
-
     @Query("DELETE FROM accounts")
     suspend fun clear()
 }

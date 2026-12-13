@@ -154,6 +154,4 @@ class AccountsRepository(
             for (account in DefaultAccounts) accountDao.insert(account)
         }
     }
-
-    suspend fun clearMoves() = withContext(Dispatchers.IO) { moveDao.clear() }
 }

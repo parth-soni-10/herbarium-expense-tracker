@@ -248,11 +248,6 @@ class ExpenseRepository(
         rows.size
     }
 
-    suspend fun clearExpenses() = withContext(Dispatchers.IO) {
-        db.splitDao().clear()
-        expenseDao.clear()
-    }
-
     suspend fun categoriesNow(): List<Category> = withContext(Dispatchers.IO) {
         categoryDao.all().map { it.toDomain() }
     }

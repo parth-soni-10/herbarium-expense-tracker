@@ -145,11 +145,6 @@ class AddViewModel(private val container: AppContainer) : ViewModel() {
         _state.update { it.copy(selectedAccountId = accountId) }
     }
 
-    fun preselectAccount(accountId: Long) {
-        if (accountId <= 0L) return
-        _state.update { if (it.editingId == 0L) it.copy(selectedAccountId = accountId) else it }
-    }
-
     fun preselect(categoryId: Long) {
         if (categoryId <= 0L) return
         _state.update { if (it.editingId == 0L) it.copy(selectedCategoryId = categoryId) else it }
