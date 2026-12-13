@@ -104,7 +104,12 @@ class BackupRepository(private val db: HerbariumDatabase) {
         root.toString(2)
     }
 
-    suspend fun importJson(text: String): BackupResult = withContext(Dispatchers.IO) {
+    /**
+     * Merges a backup into this ledger. When [targetAccountId] is a real account, the
+     * entries and bills are written into it, so a restore can never leave data under
+     * another account or an id this phone does not have.
+     */
+    suspend fun importJson(text: String, targetAccountId: Long = 0L): BackupResult = withContext(Dispatchers.IO) {
         val root = JSONObject(text)
         if (root.optString("app") != "Herbarium") {
             throw IllegalArgumentException("That is not a Herbarium backup.")
@@ -141,6 +146,16 @@ class BackupRepository(private val db: HerbariumDatabase) {
             db.accountDao().insertAllIgnore(newAccounts)
             added += newAccounts.size; skipped += accounts.size - newAccounts.size
 
+            // The account that started the restore wins when it exists here. Without one,
+            // an account from the file is kept only if this phone has it; otherwise the
+            // first real account catches the rows instead of a stale id.
+            val usableAccountIds = db.accountDao().all().mapTo(HashSet()) { it.id }
+            val restoreAccount = targetAccountId.takeIf { it > 0L && it in usableAccountIds }
+            fun accountFor(fileAccountId: Long): Long = restoreAccount
+                ?: fileAccountId.takeIf { it in usableAccountIds }
+                ?: usableAccountIds.firstOrNull()
+                ?: 1L
+
             val moveIds = db.accountMoveDao().all().mapTo(HashSet()) { it.id }
             val moves = array(root, "moves").mapNotNull { o ->
                 runCatching {
@@ -163,7 +178,7 @@ class BackupRepository(private val db: HerbariumDatabase) {
                         id = o.getLong("id"), amountMinor = o.getLong("amount"),
                         categoryId = o.getLong("category"), note = o.optString("note"),
                         epochDay = o.getLong("epochDay"), createdAt = o.optLong("createdAt"),
-                        accountId = o.optLong("account", 1), giftCardLast4 = o.optString("last4"),
+                        accountId = accountFor(o.optLong("account", 1)), giftCardLast4 = o.optString("last4"),
                         isIncome = o.optBoolean("income"),
                     )
                 }.getOrNull()
@@ -177,7 +192,7 @@ class BackupRepository(private val db: HerbariumDatabase) {
                 runCatching {
                     ExpenseSplitEntity(
                         id = o.getLong("id"), expenseId = o.getLong("expense"),
-                        accountId = o.getLong("account"), amountMinor = o.getLong("amount"),
+                        accountId = accountFor(o.getLong("account")), amountMinor = o.getLong("amount"),
                     )
                 }.getOrNull()
             }
@@ -190,7 +205,7 @@ class BackupRepository(private val db: HerbariumDatabase) {
                 runCatching {
                     RecurringEntity(
                         id = o.getLong("id"), title = o.getString("title"), amountMinor = o.getLong("amount"),
-                        categoryId = o.getLong("category"), accountId = o.getLong("account"),
+                        categoryId = o.getLong("category"), accountId = accountFor(o.getLong("account")),
                         frequency = o.getString("frequency"), dayOfMonth = o.optInt("day", 1),
                         nextEpochDay = o.getLong("next"), note = o.optString("note"),
                         isActive = o.optBoolean("active", true), createdAt = o.optLong("createdAt"),

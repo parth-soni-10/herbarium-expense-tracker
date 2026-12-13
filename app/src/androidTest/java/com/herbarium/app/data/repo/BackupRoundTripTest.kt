@@ -64,6 +64,81 @@ class BackupRoundTripTest {
         }
     }
 
+    @Test
+    fun aRestoreWritesIntoTheAccountItStartedFrom() = runBlocking {
+        val source = Room.inMemoryDatabaseBuilder(context, HerbariumDatabase::class.java).build()
+        val destination = Room.inMemoryDatabaseBuilder(context, HerbariumDatabase::class.java).build()
+        try {
+            seedOneAccount(source)
+            // The phone that starts the restore has its own account, here account 2.
+            destination.accountDao().insert(
+                AccountEntity(
+                    id = 2,
+                    name = "Revolut",
+                    kind = "BANK",
+                    sortOrder = 1,
+                ),
+            )
+            val json = BackupRepository(source).exportJson()
+
+            BackupRepository(destination).importJson(json, targetAccountId = 2)
+
+            // The file carries account 1 and it is merged, yet nothing lands there.
+            assertEquals(setOf(1L, 2L), destination.accountDao().all().map { it.id }.toSet())
+            assertEquals(2L, destination.expenseDao().all().single().accountId)
+            assertEquals(listOf(2L), destination.splitDao().all().map { it.accountId })
+            assertEquals(2L, destination.recurringDao().all().single().accountId)
+        } finally {
+            source.close()
+            destination.close()
+        }
+    }
+
+    /** One account, one entry, one split and one bill, all under account 1. */
+    private suspend fun seedOneAccount(db: HerbariumDatabase) {
+        db.categoryDao().insert(
+            CategoryEntity(
+                id = 1,
+                name = "Food",
+                emoji = "🍲",
+                paletteIndex = 0,
+                budgetMinor = 0,
+                sortOrder = 0,
+                isCustom = false,
+            ),
+        )
+        db.accountDao().insert(
+            AccountEntity(id = 1, name = "AIB", kind = "BANK", sortOrder = 0),
+        )
+        db.expenseDao().insert(
+            ExpenseEntity(
+                id = 1,
+                amountMinor = 1_000,
+                categoryId = 1,
+                note = "lunch",
+                epochDay = 20_000,
+                createdAt = 1_000,
+                accountId = 1,
+            ),
+        )
+        db.splitDao().insertAll(
+            listOf(ExpenseSplitEntity(id = 1, expenseId = 1, accountId = 1, amountMinor = 1_000)),
+        )
+        db.recurringDao().insert(
+            RecurringEntity(
+                id = 1,
+                title = "Lunch club",
+                amountMinor = 1_000,
+                categoryId = 1,
+                accountId = 1,
+                frequency = "MONTHLY",
+                dayOfMonth = 1,
+                nextEpochDay = 20_030,
+                createdAt = 2_000,
+            ),
+        )
+    }
+
     private suspend fun seed(db: HerbariumDatabase) {
         db.categoryDao().insert(
             CategoryEntity(

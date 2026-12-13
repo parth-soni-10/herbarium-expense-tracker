@@ -160,7 +160,11 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 val text = withContext(Dispatchers.IO) {
                     resolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                 } ?: error("empty")
-                val result = withContext(Dispatchers.IO) { container.backupRepository.importJson(text) }
+                // The restore writes into the account in use when it starts.
+                val accountId = state.value.settings.lastAccountId
+                val result = withContext(Dispatchers.IO) {
+                    container.backupRepository.importJson(text, targetAccountId = accountId)
+                }
                 _events.emit(
                     SettingsEvent.Message(
                         "Backup merged: ${result.added} added, ${result.skipped} kept.",
@@ -283,6 +287,33 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 _events.emit(SettingsEvent.Exported(count))
             }.onFailure {
                 _events.emit(SettingsEvent.Message("The export stumbled. Try another folder.", "😅"))
+            }
+        }
+    }
+
+    fun importCsv(resolver: ContentResolver, uri: Uri) {
+        if (busy.value) return
+        busy.value = true
+        viewModelScope.launch {
+            val result = runCatching {
+                val text = withContext(Dispatchers.IO) {
+                    resolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                } ?: error("empty")
+                val entries = container.csvImporter.parse(text)
+                withContext(Dispatchers.IO) {
+                    container.expenseRepository.importCsv(entries, state.value.settings.lastAccountId)
+                }
+            }
+            busy.value = false
+            result.onSuccess { count ->
+                _events.emit(
+                    SettingsEvent.Message(
+                        "CSV merged: ${count.added} added, ${count.skipped} kept.",
+                        "📜",
+                    ),
+                )
+            }.onFailure {
+                _events.emit(SettingsEvent.Message("That file is not a Herbarium CSV.", "🍵"))
             }
         }
     }

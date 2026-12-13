@@ -6,6 +6,7 @@ import com.herbarium.app.data.db.ExpenseEntity
 import com.herbarium.app.data.db.ExpenseSplitEntity
 import com.herbarium.app.data.db.HerbariumDatabase
 import com.herbarium.app.domain.Category
+import com.herbarium.app.domain.OTHER_CATEGORY_ID
 import com.herbarium.app.domain.missingDefaultDrawers
 import com.herbarium.app.domain.Expense
 import com.herbarium.app.domain.ExpenseSplit
@@ -16,6 +17,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+
+data class CsvImportResult(val added: Int, val skipped: Int)
 
 data class SaveResult(
     val id: Long,
@@ -142,6 +145,59 @@ class ExpenseRepository(
     suspend fun allForExport(): List<Expense> = withContext(Dispatchers.IO) {
         expenseDao.all().map { it.toDomain() }
     }
+
+    /**
+     * Adds the rows of a CSV file to the ledger. A row that matches an entry already
+     * there is kept, so reading the same file twice does not double a month.
+     */
+    suspend fun importCsv(entries: List<CsvEntry>, accountId: Long): CsvImportResult =
+        withContext(Dispatchers.IO) {
+            if (entries.isEmpty()) return@withContext CsvImportResult(0, 0)
+            db.withTransaction {
+                val categories = categoryDao.all()
+                if (categories.isEmpty()) return@withTransaction CsvImportResult(0, entries.size)
+                val byName = categories.associateBy { it.name.trim().lowercase() }
+                val fallback = categories.firstOrNull { it.id == OTHER_CATEGORY_ID } ?: categories.first()
+                val accounts = db.accountDao().all()
+                val target = accounts.firstOrNull { it.id == accountId && !it.isArchived }?.id
+                    ?: accounts.firstOrNull { !it.isArchived }?.id
+                    ?: accounts.firstOrNull()?.id
+                    ?: 1L
+                val seen = expenseDao.all().mapTo(HashSet()) { existingKey(it) }
+                val now = System.currentTimeMillis()
+                val rows = ArrayList<ExpenseEntity>(entries.size)
+                for (entry in entries) {
+                    val category = byName[entry.categoryName.trim().lowercase()] ?: fallback
+                    val key = existingKey(
+                        entry.epochDay, category.id, entry.amountMinor, entry.note, entry.isIncome,
+                    )
+                    if (!seen.add(key)) continue
+                    rows += ExpenseEntity(
+                        amountMinor = entry.amountMinor,
+                        categoryId = category.id,
+                        note = entry.note,
+                        epochDay = entry.epochDay,
+                        createdAt = now - rows.size,
+                        accountId = target,
+                        isIncome = entry.isIncome,
+                    )
+                }
+                if (rows.isNotEmpty()) expenseDao.insertAll(rows)
+                CsvImportResult(rows.size, entries.size - rows.size)
+            }
+        }
+
+    private fun existingKey(expense: ExpenseEntity): String = existingKey(
+        expense.epochDay, expense.categoryId, expense.amountMinor, expense.note, expense.isIncome,
+    )
+
+    private fun existingKey(
+        epochDay: Long,
+        categoryId: Long,
+        amountMinor: Long,
+        note: String,
+        isIncome: Boolean,
+    ): String = "$epochDay|$categoryId|$amountMinor|$note|$isIncome"
 
     suspend fun setBudget(categoryId: Long, budgetMinor: Long) = withContext(Dispatchers.IO) {
         val existing = categoryDao.byId(categoryId) ?: return@withContext

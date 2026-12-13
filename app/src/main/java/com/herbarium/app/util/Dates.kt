@@ -84,6 +84,15 @@ object Dates {
     fun format(epochDay: Long, pattern: String): String =
         SimpleDateFormat(pattern, Locale.getDefault()).format(date(epochDay))
 
+    /** Reads the date written into a CSV file, or null when the text is not one. */
+    fun parseIsoDate(text: String): Long? {
+        val clean = text.trim()
+        if (clean.length != 10) return null
+        val format = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+        val parsed = runCatching { format.parse(clean) }.getOrNull() ?: return null
+        return epochDayOf(parsed.time)
+    }
+
     fun formatTime(millis: Long): String =
         SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(millis))
 

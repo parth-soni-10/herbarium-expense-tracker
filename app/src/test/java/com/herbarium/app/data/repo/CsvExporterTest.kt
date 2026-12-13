@@ -10,10 +10,16 @@ class CsvExporterTest {
     private val exporter = CsvExporter()
 
     @Test
-    fun largeAmountsKeepTheFiveColumnShape() {
+    fun largeAmountsKeepTheSixColumnShape() {
         val line = exporter.line("2026-12-12", "Food", 123_456, Currency.INR, "Lunch")
-        assertEquals("2026-12-12,Food,1234.56,INR,Lunch", line)
-        assertEquals(5, line.split(',').size)
+        assertEquals("2026-12-12,Food,1234.56,INR,Lunch,0", line)
+        assertEquals(6, line.split(',').size)
+    }
+
+    @Test
+    fun anIncomeRowSaysSoInTheLastColumn() {
+        val line = exporter.line("2026-12-12", "Salary", 500_000, Currency.INR, "Payday", isIncome = true)
+        assertEquals("2026-12-12,Salary,5000.00,INR,Payday,1", line)
     }
 
     @Test
@@ -28,11 +34,14 @@ class CsvExporterTest {
     @Test
     fun aQuotedNoteCannotBreakTheRow() {
         val line = exporter.line("2026-12-12", "Food", 500, Currency.INR, "buns, tea")
-        assertTrue(line.endsWith(",\"buns, tea\""))
+        assertTrue(line.endsWith(",\"buns, tea\",0"))
     }
 
     @Test
     fun zeroDecimalCurrencyIsWrittenWithoutDecimals() {
-        assertEquals("2026-12-12,Food,500,JPY,tea", exporter.line("2026-12-12", "Food", 50_000, Currency.JPY, "tea"))
+        assertEquals(
+            "2026-12-12,Food,500,JPY,tea,0",
+            exporter.line("2026-12-12", "Food", 50_000, Currency.JPY, "tea"),
+        )
     }
 }

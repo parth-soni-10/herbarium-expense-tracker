@@ -4,6 +4,7 @@ import android.content.Context
 import com.herbarium.app.data.db.HerbariumDatabase
 import com.herbarium.app.data.prefs.SettingsRepository
 import com.herbarium.app.data.repo.CsvExporter
+import com.herbarium.app.data.repo.CsvImporter
 import com.herbarium.app.data.repo.AccountsRepository
 import com.herbarium.app.data.repo.BackupRepository
 import com.herbarium.app.data.repo.ChallengeRepository
@@ -46,6 +47,7 @@ class AppContainer(context: Context) {
     val challengeRepository = ChallengeRepository(database)
     val backupRepository = BackupRepository(database)
     val csvExporter = CsvExporter()
+    val csvImporter = CsvImporter()
     val voice = MascotVoice(appContext.resources)
     val reminders = ReminderScheduler(appContext)
 

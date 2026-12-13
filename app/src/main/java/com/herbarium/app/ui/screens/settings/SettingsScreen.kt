@@ -145,6 +145,12 @@ fun SettingsScreen(
         if (uri != null) vm.importBackup(context.contentResolver, uri)
     }
 
+    val csvImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) vm.importCsv(context.contentResolver, uri)
+    }
+
     LaunchedEffect(Unit) {
         vm.events.collect { event ->
             when (event) {
@@ -463,6 +469,13 @@ fun SettingsScreen(
                         subtitle = "A scroll of every entry, ready for a spreadsheet",
                     ) {
                         exportLauncher.launch("herbarium-${Dates.format(Dates.todayEpochDay(), "yyyy-MM-dd")}.csv")
+                    }
+                    Separator(Modifier.padding(vertical = 8.dp))
+                    SettingsActionRow(
+                        title = "Merge a CSV",
+                        subtitle = "Adds entries from a Herbarium CSV without wiping this ledger",
+                    ) {
+                        csvImportLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain"))
                     }
                     if (!settings.seeded) {
                         Separator(Modifier.padding(vertical = 8.dp))

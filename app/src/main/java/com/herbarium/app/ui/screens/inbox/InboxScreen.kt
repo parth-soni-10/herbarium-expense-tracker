@@ -15,12 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,6 +41,7 @@ import com.herbarium.app.ui.components.HerbButton
 import com.herbarium.app.ui.components.HerbCard
 import com.herbarium.app.ui.components.HerbDialog
 import com.herbarium.app.ui.components.LocalToaster
+import com.herbarium.app.ui.components.SwipeToRemove
 import com.herbarium.app.ui.theme.herb
 import com.herbarium.app.ui.vm.InboxViewModel
 import com.herbarium.app.ui.vm.inboxViewModelFactory
@@ -116,7 +112,7 @@ fun InboxScreen(container: AppContainer, onBack: () -> Unit) {
             }
             items(items, key = { it.id }) { notice ->
                 val isUnread = notice.readAt == 0L
-                SwipeToRemoveNote(
+                SwipeToRemove(
                     onRemove = { vm.remove(notice.id) },
                     modifier = Modifier.animateItem(),
                 ) {
@@ -183,58 +179,3 @@ fun InboxScreen(container: AppContainer, onBack: () -> Unit) {
     }
 }
 
-/**
- * Swipe a note sideways to remove it. The red tray waits behind the card and the
- * whole row still supports a single tap, so reading stays a one-finger job.
- */
-@Composable
-private fun SwipeToRemoveNote(
-    onRemove: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    val colors = herb
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            if (value != SwipeToDismissBoxValue.Settled) {
-                onRemove()
-                true
-            } else {
-                false
-            }
-        },
-        positionalThreshold = { distance -> distance * 0.35f },
-    )
-    SwipeToDismissBox(
-        state = dismissState,
-        modifier = modifier,
-        enableDismissFromStartToEnd = true,
-        enableDismissFromEndToStart = true,
-        backgroundContent = {
-            val fromStart = dismissState.dismissDirection == SwipeToDismissBoxValue.StartToEnd
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(colors.destructive)
-                    .clearAndSetSemantics { },
-                contentAlignment = if (fromStart) Alignment.CenterStart else Alignment.CenterEnd,
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 22.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text("🗑", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        text = "Remove",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = colors.destructiveForeground,
-                    )
-                }
-            }
-        },
-    ) {
-        content()
-    }
-}
