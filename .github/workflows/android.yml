@@ -194,10 +194,12 @@ jobs:
           fi
 
   stable-release:
-    # Publish on a manual run, and on a push to main that changed the app.
+    # Publish on a manual run of main, and on a push to main that changed the app.
+    # A manual run of a branch must never publish: that would hand out a build
+    # that is not on main.
     if: |
       needs.build.result == 'success' &&
-      (github.event_name == 'workflow_dispatch' ||
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
        (github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.app == 'true'))
     needs: [build, changes]
     runs-on: ubuntu-latest
