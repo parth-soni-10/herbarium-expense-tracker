@@ -3,7 +3,6 @@ package com.herbarium.app.data.repo
 import com.herbarium.app.data.db.HerbariumDatabase
 import com.herbarium.app.data.db.PointEventEntity
 import com.herbarium.app.data.db.UnlockEntity
-import com.herbarium.app.domain.Collectible
 import com.herbarium.app.domain.RewardCatalog
 import com.herbarium.app.util.Dates
 import kotlinx.coroutines.CoroutineScope
@@ -98,7 +97,4 @@ class RewardRepository(
             }
         }
     }
-
-    fun unlockedItems(unlocks: Set<String>): List<Collectible> =
-        RewardCatalog.collectibles.filter { it.id in unlocks }
 }

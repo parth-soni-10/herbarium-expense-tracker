@@ -73,15 +73,6 @@ object Dates {
     fun daysInMonth(epochDay: Long): Int =
         (monthEndExclusive(epochDay) - monthStart(epochDay)).toInt()
 
-    fun addMonths(epochDay: Long, months: Int): Long {
-        val c = civilFromDays(monthStart(epochDay))
-        var y = c[0]
-        var m = c[1] + months
-        while (m > 12) { m -= 12; y += 1 }
-        while (m < 1) { m += 12; y -= 1 }
-        return daysFromCivil(y, m, 1)
-    }
-
     fun date(epochDay: Long): Date {
         val c = civilFromDays(epochDay)
         return Calendar.getInstance().apply {
@@ -102,12 +93,6 @@ object Dates {
     fun monthYear(epochDay: Long): String =
         SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(date(epochDay))
 
-    fun dayMonth(epochDay: Long): String =
-        SimpleDateFormat("d MMM", Locale.getDefault()).format(date(epochDay))
-
-    fun fullDate(epochDay: Long): String =
-        SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(date(epochDay))
-
     fun friendlyDay(epochDay: Long, today: Long = todayEpochDay()): String = when (epochDay) {
         today -> "Today"
         today - 1 -> "Yesterday"
@@ -117,9 +102,6 @@ object Dates {
 
     /** Stable key for the Monday-based week containing [epochDay]. */
     fun weekKey(epochDay: Long): String = "W${weekStart(epochDay)}"
-
-    fun weekLabel(epochDay: Long): String =
-        "Week of ${format(weekStart(epochDay), "d MMM")}"
 
     fun monthKey(epochDay: Long): String {
         val c = civilFromDays(epochDay)

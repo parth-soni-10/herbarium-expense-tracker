@@ -1,7 +1,6 @@
 package com.herbarium.app.util
 
 import android.content.res.Resources
-import androidx.annotation.StringRes
 import com.herbarium.app.R
 import com.herbarium.app.data.prefs.VoiceTone
 import com.herbarium.app.domain.MascotMood
@@ -70,14 +69,6 @@ class MascotVoice(private val resources: Resources) {
         VoiceTone.GENTLE -> pick(toneGentle, seed)
         VoiceTone.PLAYFUL -> pick(tonePlayful, seed)
         VoiceTone.QUIET -> pick(toneQuiet, seed)
-    }
-
-    @StringRes
-    fun arrayForMood(mood: MascotMood): Int = when (mood) {
-        MascotMood.PROUD -> R.array.praise_budget
-        MascotMood.WORRIED -> R.array.praise_gentle
-        MascotMood.SLEEPY -> R.array.praise_greeting
-        MascotMood.HAPPY -> R.array.praise_greeting
     }
 
     private fun pick(lines: Array<String>, seed: Int): String {

@@ -123,25 +123,6 @@ object Insights {
         }
     }
 
-    fun rangeBars(expenses: List<Expense>, start: Long, days: Int): List<DayBar> {
-        val totals = LongArray(days)
-        for (e in expenses) {
-            val index = (e.epochDay - start).toInt()
-            if (!e.isIncome && index in 0 until days) totals[index] += e.amountMinor
-        }
-        val peak = max(1L, totals.maxOrNull() ?: 1L)
-        return List(days) { i ->
-            val day = start + i
-            DayBar(
-                epochDay = day,
-                label = Dates.weekdayShort(day).take(2),
-                amountMinor = totals[i],
-                isToday = day == Dates.todayEpochDay(),
-                fraction = (totals[i].toFloat() / peak).coerceIn(0f, 1f),
-            )
-        }
-    }
-
     /** Consecutive days with at least one entry, ending today (or yesterday if today is blank). */
     fun streak(expenses: List<Expense>, today: Long): Int {
         if (expenses.isEmpty()) return 0
@@ -214,6 +195,4 @@ object Insights {
             else -> MascotMood.HAPPY
         }
     }
-
-    fun monthlyTotal(bars: List<DayBar>): Long = bars.sumOf { it.amountMinor }
 }

@@ -299,15 +299,6 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun clearSamples() {
-        viewModelScope.launch {
-            busy.value = true
-            withContext(Dispatchers.IO) { container.expenseRepository.clearExpenses() }
-            busy.value = false
-            _events.emit(SettingsEvent.Message("The sample herbs are swept away.", "🧹"))
-        }
-    }
-
     fun resetEverything() {
         viewModelScope.launch {
             busy.value = true
