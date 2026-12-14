@@ -187,15 +187,23 @@ jobs:
             echo "::error::No emulator binary under $ANDROID_SDK_ROOT/emulator. The SDK install step did not finish."
             exit 1
           fi
-          mkdir -p "$HOME/.android/avd"
+          # The runner sets XDG_CONFIG_HOME, so avdmanager writes AVDs under
+          # ~/.config/.android/avd while the emulator looks in ~/.android/avd (run
+          # 49212591629). Pin one directory for both.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$AVDMANAGER" create avd --force -n "$EMULATOR_AVD" \
             -k "system-images;android-36;google_apis;x86_64" || true
           "$AVDMANAGER" list avd
-          # avdmanager can return 0 without writing the AVD (seen on 14 December), and
-          # then the launch fails with a message that names no cause. Check the files.
-          CONFIG="$HOME/.android/avd/$EMULATOR_AVD.avd/config.ini"
+          # avdmanager can return 0 without writing the AVD, and then the launch fails
+          # with a message that names no cause. Check the files first.
+          CONFIG="$ANDROID_AVD_HOME/$EMULATOR_AVD.avd/config.ini"
           if [ ! -f "$CONFIG" ]; then
-            echo "::error::avdmanager did not write $CONFIG, so the emulator cannot start. The output above is its reason."
+            AVD_PATH=$("$AVDMANAGER" list avd | awk '/^ *Path:/{print $2; exit}')
+            CONFIG="${AVD_PATH:-$ANDROID_AVD_HOME/$EMULATOR_AVD.avd}/config.ini"
+          fi
+          if [ ! -f "$CONFIG" ]; then
+            echo "::error::No AVD config file $CONFIG, so the emulator cannot start. The list above is avdmanager's answer."
             exit 1
           fi
           # A hosted runner has 4 cores and 16 GB. The default AVD asks for 2 cores and
