@@ -8,24 +8,24 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class InboxViewModel(private val container: AppContainer) : ViewModel() {
-    val items = container.notificationRepository.items
+    val items = container.notificationDao.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val unread = container.notificationRepository.unread
+    val unread = container.notificationDao.observeUnread()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     fun markAllRead() {
-        viewModelScope.launch { container.notificationRepository.markAllRead() }
+        viewModelScope.launch { container.notificationDao.markAllRead(System.currentTimeMillis()) }
     }
 
     fun markRead(id: Long) {
-        viewModelScope.launch { container.notificationRepository.markRead(id) }
+        viewModelScope.launch { container.notificationDao.markRead(id, System.currentTimeMillis()) }
     }
 
     fun remove(id: Long) {
-        viewModelScope.launch { container.notificationRepository.remove(id) }
+        viewModelScope.launch { container.notificationDao.deleteById(id) }
     }
 
     fun clear() {
-        viewModelScope.launch { container.notificationRepository.clear() }
+        viewModelScope.launch { container.notificationDao.clear() }
     }
 }

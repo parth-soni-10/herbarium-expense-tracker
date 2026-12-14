@@ -14,7 +14,8 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.herbarium.app.BuildConfig
-import com.herbarium.app.data.repo.NotificationRepository
+import com.herbarium.app.data.db.NotificationDao
+import com.herbarium.app.data.db.NotificationEntity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +44,7 @@ import java.security.MessageDigest
  */
 class UpdateRepository(
     context: Context,
-    private val notifications: NotificationRepository,
+    private val notificationDao: NotificationDao,
     private val scope: CoroutineScope,
 ) {
     private val context = context.applicationContext
@@ -250,10 +251,13 @@ class UpdateRepository(
         if (notifiedKey == release.key) return
         val date = UpdateFormat.date(release.publishedAt, "d MMM")
         val added = runCatching {
-            notifications.add(
-                title = "A new Herbarium build is ready",
-                body = "A stable build was published $date. Install it from Settings → App update within 7 days.",
-                kind = "update",
+            notificationDao.insert(
+                NotificationEntity(
+                    title = "A new Herbarium build is ready",
+                    body = "A stable build was published $date. Install it from Settings → App update within 7 days.",
+                    kind = "update",
+                    createdAt = System.currentTimeMillis(),
+                ),
             )
         }.isSuccess
         if (added) runCatching { prefs.markNotified(release.key) }

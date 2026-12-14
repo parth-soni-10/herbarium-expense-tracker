@@ -112,10 +112,13 @@ class ScribbleViewModel(private val container: AppContainer) : ViewModel() {
                 container.settingsRepository.setLastAccount(parsed.accountId ?: 1L)
                 container.settingsRepository.setLastCategory(parsed.categoryId)
                 val message = container.voice.log((parsed.amountMinor + parsed.epochDay).toInt())
-                container.notificationRepository.add(
-                    if (parsed.isIncome) "Income scribbled in" else "Scribble tucked in",
-                    message,
-                    "ledger",
+                container.notificationDao.insert(
+                    com.herbarium.app.data.db.NotificationEntity(
+                        title = if (parsed.isIncome) "Income scribbled in" else "Scribble tucked in",
+                        body = message,
+                        kind = "ledger",
+                        createdAt = System.currentTimeMillis(),
+                    ),
                 )
                 _events.emit(ScribbleEvent.Saved(message))
             } else {

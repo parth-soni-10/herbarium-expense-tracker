@@ -9,6 +9,7 @@ import com.herbarium.app.data.db.AccountEntity
 import com.herbarium.app.data.db.CategoryEntity
 import com.herbarium.app.data.db.CustomChallengeEntity
 import com.herbarium.app.data.db.HerbariumDatabase
+import com.herbarium.app.data.db.NotificationEntity
 import com.herbarium.app.domain.ExpenseSplit
 import com.herbarium.app.domain.Frequency
 import com.herbarium.app.domain.Recurring
@@ -44,7 +45,7 @@ class RepositoryFlowTest {
             seed(db)
             val undo = UndoRepository(db)
             val expenses = ExpenseRepository(db, RewardRepository(db, scope), undo)
-            val inbox = NotificationRepository(db)
+            val inbox = db.notificationDao()
 
             val saved = expenses.save(
                 id = 0,
@@ -68,18 +69,20 @@ class RepositoryFlowTest {
             assertNotNull(expenses.byId(saved.id))
             assertEquals(2, expenses.splitsFor(saved.id).size)
 
-            inbox.add("A note", "Body")
-            assertEquals(1, inbox.unread.first())
-            inbox.markAllRead()
-            assertEquals(0, inbox.unread.first())
+            inbox.insert(NotificationEntity(title = "A note", body = "Body", kind = "note", createdAt = 1))
+            assertEquals(1, inbox.observeUnread().first())
+            inbox.markAllRead(2)
+            assertEquals(0, inbox.observeUnread().first())
 
-            val extraId = inbox.add("Another note", "Body")
-            assertEquals(2, inbox.items.first().size)
-            inbox.remove(extraId)
-            assertEquals(1, inbox.items.first().size)
-            assertTrue(inbox.items.first().none { it.id == extraId })
+            val extraId = inbox.insert(
+                NotificationEntity(title = "Another note", body = "Body", kind = "note", createdAt = 3),
+            )
+            assertEquals(2, inbox.observeAll().first().size)
+            inbox.deleteById(extraId)
+            assertEquals(1, inbox.observeAll().first().size)
+            assertTrue(inbox.observeAll().first().none { it.id == extraId })
             inbox.clear()
-            assertTrue(inbox.items.first().isEmpty())
+            assertTrue(inbox.observeAll().first().isEmpty())
         } finally {
             scope.cancel()
             db.close()

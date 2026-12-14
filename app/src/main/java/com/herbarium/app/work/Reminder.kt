@@ -21,6 +21,7 @@ import com.herbarium.app.HerbariumApp
 import com.herbarium.app.MainActivity
 import com.herbarium.app.OpenTarget
 import com.herbarium.app.R
+import com.herbarium.app.data.db.NotificationEntity
 import com.herbarium.app.data.prefs.SettingsRepository
 import com.herbarium.app.data.prefs.UserSettings
 import com.herbarium.app.di.AppContainer
@@ -259,7 +260,14 @@ internal object DailyReminder {
         val scheduler = container?.reminders ?: ReminderScheduler(context)
         scheduler.postDaily(settings.mascotName, line)
         runCatching {
-            container?.notificationRepository?.add("${settings.mascotName} says", line, "reminder")
+            container?.notificationDao?.insert(
+                NotificationEntity(
+                    title = "${settings.mascotName} says",
+                    body = line,
+                    kind = "reminder",
+                    createdAt = System.currentTimeMillis(),
+                ),
+            )
         }
     }
 }
@@ -335,7 +343,14 @@ class BillReminderWorker(
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .build()
         runCatching { manager.notify(ReminderScheduler.BILL_NOTIFICATION_ID, notification) }
-        container.notificationRepository.add(applicationContext.getString(R.string.bill_notification_title), line, "bill")
+        container.notificationDao.insert(
+            NotificationEntity(
+                title = applicationContext.getString(R.string.bill_notification_title),
+                body = line,
+                kind = "bill",
+                createdAt = System.currentTimeMillis(),
+            ),
+        )
         return Result.success()
     }
 }

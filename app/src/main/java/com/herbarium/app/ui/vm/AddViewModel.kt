@@ -216,10 +216,13 @@ class AddViewModel(private val container: AppContainer) : ViewModel() {
                     container.voice.action((minor + current.epochDay).toInt())
                 }
                 if (result.isNew) {
-                    container.notificationRepository.add(
-                        title = if (current.isIncome) "Income recorded" else "Entry tucked in",
-                        body = message,
-                        kind = "ledger",
+                    container.notificationDao.insert(
+                        com.herbarium.app.data.db.NotificationEntity(
+                            title = if (current.isIncome) "Income recorded" else "Entry tucked in",
+                            body = message,
+                            kind = "ledger",
+                            createdAt = System.currentTimeMillis(),
+                        ),
                     )
                 }
                 _events.emit(AddEvent.Saved(result.isNew, message))
