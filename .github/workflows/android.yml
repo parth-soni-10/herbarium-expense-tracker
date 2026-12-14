@@ -111,15 +111,30 @@ jobs:
 
   # The device tests boot an emulator, so they run on main only: a pull request or a
   # feature push stops after the fast build job above.
+  #
+  # This job starts the emulator itself instead of using a wrapper action. On 13 December
+  # the wrapper hid the real fault: in runs 49083760390 and 49085581085 the emulator
+  # exited 0.2 s after launch with its own error, the wrapper kept polling for the
+  # device, and after the full 600 s boot timeout it reported "Timeout waiting for
+  # emulator to boot". The wait was never the problem. Now a dead emulator fails in
+  # seconds and prints the line from the emulator log that says why.
   device-tests:
     # Automatic runs on main only. workflow_dispatch is the manual lever for a re-run.
     if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # A healthy run takes about 6 minutes. This cap sits above the sum of the step
+    # budgets below (5 min download, 5 min boot, 20 min tests), so a slow runner hits
+    # one of those with a clear message before it hits this cap.
+    timeout-minutes: 40
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      EMULATOR_PORT: "5554"
+      EMULATOR_AVD: herbarium-ci
+      # Six times the boot time of the healthy run 49095853457: there the emulator
+      # printed "Boot completed in 37878 ms" and the device answered adb at 48 s.
+      BOOT_BUDGET_SECONDS: "300"
     steps:
       - uses: actions/checkout@v7
 
@@ -132,32 +147,137 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      # The emulator and the system image come from here, so a missing image or a
+      # broken download fails this step with sdkmanager's own message instead of a
+      # boot timeout later.
       - name: Install SDK packages
         run: |
           SDKMANAGER=$(find "$ANDROID_SDK_ROOT/cmdline-tools" -name sdkmanager -type f | sort | tail -n 1)
           yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+          "$SDKMANAGER" \
+            "platform-tools" "platforms;android-36" "build-tools;35.0.0" \
+            "emulator" "system-images;android-36;google_apis;x86_64"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
       # /dev/kvm exists on the hosted runner but only root can open it: the kvm group is
-      # empty. The emulator refuses software CPU emulation, so without this line it never
-      # boots ("ProbeKVM: This user doesn't have permissions to use KVM").
-      - name: Let the emulator open /dev/kvm
+      # empty. That was the second failure on 13 December: "ProbeKVM: This user doesn't
+      # have permissions to use KVM (/dev/kvm)", and then the emulator exited. Check the
+      # access here, so a runner without it fails in seconds with this message.
+      - name: Check the emulator can use the CPU accelerator
         run: |
           sudo chmod 666 /dev/kvm
           ls -l /dev/kvm
+          id
+          nproc
+          free -m
+          if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
+            echo "::error::$(id -un) cannot read and write /dev/kvm. The x86_64 emulator needs the CPU accelerator and exits at once without it."
+            exit 1
+          fi
 
-      - name: Run the device tests on an emulator
-        uses: ReactiveCircus/android-emulator-runner@v2
+      - name: Start the emulator
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_SDK_ROOT/platform-tools:$ANDROID_SDK_ROOT/emulator:$PATH"
+          SDKMANAGER=$(find "$ANDROID_SDK_ROOT/cmdline-tools" -name sdkmanager -type f | sort | tail -n 1)
+          AVDMANAGER="$(dirname "$SDKMANAGER")/avdmanager"
+          echo no | "$AVDMANAGER" create avd --force --name "$EMULATOR_AVD" \
+            --package "system-images;android-36;google_apis;x86_64"
+          # A hosted runner has 4 cores and 16 GB. The default AVD asks for 2 cores and
+          # 2.5 GB, so give the emulator the whole runner: it boots in less time.
+          printf 'hw.cpu.ncore=4\nhw.ramSize=4096\n' >> "$HOME/.android/avd/$EMULATOR_AVD.avd/config.ini"
+          adb start-server
+          nohup emulator -avd "$EMULATOR_AVD" -port "$EMULATOR_PORT" \
+            -memory 4096 -cores 4 -no-metrics \
+            -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim \
+            > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/emulator.pid"
+          sleep 5
+          if ! kill -0 "$(cat "$RUNNER_TEMP/emulator.pid")"; then
+            echo "::error::The emulator exited within 5 s of launch. The tests did not start."
+            cat "$RUNNER_TEMP/emulator.log"
+            exit 1
+          fi
+
+      # Nothing runs the tests before the emulator says it is up: this step fails if the
+      # emulator process dies during the wait, or if the wait passes the boot budget.
+      - name: Wait for the emulator to report boot completed
+        run: |
+          set -uo pipefail
+          export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
+          SERIAL="emulator-$EMULATOR_PORT"
+          PID=$(cat "$RUNNER_TEMP/emulator.pid")
+          start=$SECONDS
+          while true; do
+            if ! kill -0 "$PID" 2>/dev/null; then
+              echo "::error::The emulator process is gone. It did not boot, so no test ran."
+              tail -n 60 "$RUNNER_TEMP/emulator.log"
+              exit 1
+            fi
+            completed=$(adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+            anim=$(adb -s "$SERIAL" shell getprop init.svc.bootanim 2>/dev/null | tr -d '\r')
+            if [ "$completed" = "1" ] && [ "$anim" = "stopped" ]; then
+              break
+            fi
+            if [ $((SECONDS - start)) -ge "$BOOT_BUDGET_SECONDS" ]; then
+              echo "::error::The emulator did not report sys.boot_completed=1 within ${BOOT_BUDGET_SECONDS}s. A healthy boot takes 38-48 s."
+              tail -n 60 "$RUNNER_TEMP/emulator.log"
+              exit 1
+            fi
+            sleep 5
+          done
+          echo "Boot completed in $((SECONDS - start))s"
+          adb devices
+          adb -s "$SERIAL" shell getprop ro.build.version.sdk
+          adb -s "$SERIAL" shell 'head -n 1 /proc/meminfo'
+          # The Compose test rules need the animations off. The wrapper action used to do this.
+          adb -s "$SERIAL" shell settings put global window_animation_scale 0
+          adb -s "$SERIAL" shell settings put global transition_animation_scale 0
+          adb -s "$SERIAL" shell settings put global animator_duration_scale 0
+
+      - name: Run the device tests
+        run: ./gradlew :app:connectedDebugAndroidTest --stacktrace
+
+      # Gradle also succeeds when it finds no test to run. Count the results, so a green
+      # job always means that the tests really ran on the emulator.
+      - name: Require the device tests to have run
+        run: |
+          set -uo pipefail
+          FILES=$(find app/build/outputs/androidTest-results/connected -name '*.xml' 2>/dev/null)
+          if [ -z "$FILES" ]; then
+            echo "::error::Gradle wrote no device test result file. The tests did not run."
+            exit 1
+          fi
+          TOTAL=0
+          for f in $FILES; do
+            n=$(grep -o 'tests="[0-9]*"' "$f" | head -n 1 | tr -dc '0-9')
+            TOTAL=$((TOTAL + ${n:-0}))
+          done
+          echo "Device tests that ran: $TOTAL"
+          if [ "$TOTAL" -eq 0 ]; then
+            echo "::error::The device test run reported zero tests. A green job must mean the tests ran."
+            exit 1
+          fi
+
+      - name: Upload device test results
+        if: always()
+        uses: actions/upload-artifact@v7
         with:
-          api-level: 36
-          target: google_apis
-          arch: x86_64
-          disable-animations: true
-          disable-linux-hw-accel: false
-          script: ./gradlew :app:connectedDebugAndroidTest --stacktrace
+          name: device-test-results
+          path: |
+            app/build/reports/androidTests/connected/**
+            app/build/outputs/androidTest-results/connected/**
+          if-no-files-found: warn
+
+      - name: Stop the emulator
+        if: always()
+        run: |
+          export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
+          adb -s "emulator-$EMULATOR_PORT" emu kill || true
+          echo "--- last lines of the emulator log ---"
+          tail -n 30 "$RUNNER_TEMP/emulator.log" || true
 
   # Decides whether this run has an app change in it. A push that only touches
   # CI files, docs or other non-app files must not republish stable-latest.
