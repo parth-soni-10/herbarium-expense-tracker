@@ -1,5 +1,6 @@
-The CSV file now has an income column, so a file keeps income when it comes back in.
-Merge a CSV in Settings adds entries from a Herbarium CSV without wiping the ledger.
-A CSV from an older version still reads, and a missing income counts as no income.
-A restored backup lands in the account you started it from, not another account or an old id.
-A half-typed amount stays on the screen when the phone turns.
+A backup or CSV export that could not open the file now says the file was not written.
+A failed undo stays in the journal, so you can try again.
+A restore says how many rows it could not read, and from which table.
+One sum rule now feeds every total, so the screens cannot differ by a day.
+The amount keypad and the split amount use one rule, with two decimals at most.
+The Other drawer and the default account are found by name and order, not by a fixed id.
