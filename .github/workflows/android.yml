@@ -243,12 +243,19 @@ jobs:
             fi
             completed=$(adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
             anim=$(adb -s "$SERIAL" shell getprop init.svc.bootanim 2>/dev/null | tr -d '\r' || true)
-            if [ "$completed" = "1" ] && [ "$anim" = "stopped" ]; then
+            # -no-boot-anim leaves init.svc.bootanim empty, so an empty value counts
+            # as done (run 49213479175: the emulator booted in 31 s and the wait
+            # still ran out, because it asked for "stopped").
+            if [ "$completed" = "1" ] && { [ -z "$anim" ] || [ "$anim" = "stopped" ]; }; then
               break
             fi
-            if [ $((SECONDS - start)) -ge "$BOOT_BUDGET_SECONDS" ]; then
-              echo "::error::The emulator did not report sys.boot_completed=1 within ${BOOT_BUDGET_SECONDS}s. A healthy boot takes 38-48 s."
-              tail -n 60 "$RUNNER_TEMP/emulator.log"
+            elapsed=$((SECONDS - start))
+            if [ $((elapsed % 30)) -eq 0 ]; then
+              echo "after ${elapsed}s: sys.boot_completed='$completed' init.svc.bootanim='$anim'"
+            fi
+            if [ "$elapsed" -ge "$BOOT_BUDGET_SECONDS" ]; then
+              echo "::error::The emulator did not report sys.boot_completed=1 within ${BOOT_BUDGET_SECONDS}s (last values: sys.boot_completed='$completed' init.svc.bootanim='$anim'). A healthy boot takes 38-48 s."
+              tail -n 40 "$RUNNER_TEMP/emulator.log"
               exit 1
             fi
             sleep 5
