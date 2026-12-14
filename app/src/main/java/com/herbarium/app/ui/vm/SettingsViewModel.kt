@@ -144,12 +144,20 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             runCatching {
                 val json = withContext(Dispatchers.IO) { container.backupRepository.exportJson() }
-                withContext(Dispatchers.IO) {
-                    resolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(json) }
+                val written = withContext(Dispatchers.IO) {
+                    val stream = resolver.openOutputStream(uri) ?: return@withContext false
+                    stream.bufferedWriter(Charsets.UTF_8).use { it.write(json) }
+                    true
+                }
+                // A picker can hand back a URI that opens no stream. Say so; do not
+                // tell the person a backup exists when nothing was written.
+                if (!written) {
+                    _events.emit(SettingsEvent.Message("The backup was not written. Pick another folder.", "💾"))
+                    return@runCatching
                 }
                 _events.emit(SettingsEvent.Message("Backup written. Keep it somewhere safe.", "💾"))
             }.onFailure {
-                _events.emit(SettingsEvent.Message("The backup could not be written.", "🍵"))
+                _events.emit(SettingsEvent.Message("The backup was not written. Pick another folder.", "💾"))
             }
         }
     }
@@ -284,9 +292,14 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             }
             busy.value = false
             result.onSuccess { count ->
-                _events.emit(SettingsEvent.Exported(count))
+                // A null count means the file could not be opened, so nothing was written.
+                if (count == null) {
+                    _events.emit(SettingsEvent.Message("The export did not write a file. Try another folder.", "😅"))
+                } else {
+                    _events.emit(SettingsEvent.Exported(count))
+                }
             }.onFailure {
-                _events.emit(SettingsEvent.Message("The export stumbled. Try another folder.", "😅"))
+                _events.emit(SettingsEvent.Message("The export did not write a file. Try another folder.", "😅"))
             }
         }
     }
