@@ -276,17 +276,21 @@ jobs:
       # job always means that the tests really ran on the emulator.
       - name: Require the device tests to have run
         run: |
+          set +e
           set -uo pipefail
-          FILES=$(find app/build/outputs/androidTest-results/connected -name '*.xml' 2>/dev/null)
-          if [ -z "$FILES" ]; then
+          TOTAL=0
+          FOUND=0
+          # The result file name holds spaces: the device name in it is
+          # "emulator-5554 - 16", so read the list with -print0 (run 49214362882).
+          while IFS= read -r -d '' f; do
+            FOUND=$((FOUND + 1))
+            n=$(grep -o 'tests="[0-9]*"' "$f" | head -n 1 | tr -dc '0-9')
+            TOTAL=$((TOTAL + ${n:-0}))
+          done < <(find app/build/outputs/androidTest-results/connected -name '*.xml' -print0 2>/dev/null)
+          if [ "$FOUND" -eq 0 ]; then
             echo "::error::Gradle wrote no device test result file. The tests did not run."
             exit 1
           fi
-          TOTAL=0
-          for f in $FILES; do
-            n=$(grep -o 'tests="[0-9]*"' "$f" | head -n 1 | tr -dc '0-9')
-            TOTAL=$((TOTAL + ${n:-0}))
-          done
           echo "Device tests that ran: $TOTAL"
           if [ "$TOTAL" -eq 0 ]; then
             echo "::error::The device test run reported zero tests. A green job must mean the tests ran."
