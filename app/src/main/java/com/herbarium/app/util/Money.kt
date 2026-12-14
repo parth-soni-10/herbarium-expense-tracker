@@ -119,6 +119,19 @@ object Money {
         return if (body.contains('.')) "${whole.ifEmpty { "0" }}.$fraction" else whole
     }
 
+    /**
+     * One keypress on the amount keypad, through the same rule as [sanitizeAmount].
+     * The split field uses [sanitizeAmount] itself, so both fields accept the same text.
+     */
+    fun keypadAmount(current: String, key: String, maxWholeDigits: Int = 9): String = when (key) {
+        "⌫" -> sanitizeAmount(current.dropLast(1), maxWholeDigits)
+        else -> {
+            // A leading zero is replaced by the first digit, as the old keypad did.
+            val grown = if (current == "0" && key != ".") key else current + key
+            sanitizeAmount(grown, maxWholeDigits)
+        }
+    }
+
     fun centsToInput(minor: Long): String {
         if (minor == 0L) return ""
         val negative = minor < 0

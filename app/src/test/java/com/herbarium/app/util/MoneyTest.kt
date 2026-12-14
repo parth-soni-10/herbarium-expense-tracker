@@ -69,6 +69,19 @@ class MoneyTest {
     }
 
     @Test
+    fun theKeypadAndTheSplitFieldAcceptTheSameText() {
+        val inputs = listOf("12", "12.345", "1.2.3", "abc", "0.", "9.999", "1234567890.999", " 4.50 ")
+        for (input in inputs) {
+            var typed = ""
+            for (key in input) typed = Money.keypadAmount(typed, key.toString())
+            assertEquals(input, Money.sanitizeAmount(input), typed)
+        }
+        assertEquals("12.3", Money.keypadAmount("12.34", "⌫"))
+        assertEquals("0.", Money.keypadAmount("", "."))
+        assertEquals("5", Money.keypadAmount("0", "5"))
+    }
+
+    @Test
     fun plainHasNoGroupingSoCsvRowsKeepFiveColumns() {
         assertEquals("1234.56", Money.plain(123_456, Currency.INR))
         assertEquals("-1234.56", Money.plain(-123_456, Currency.INR))
