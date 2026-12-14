@@ -173,9 +173,16 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 val result = withContext(Dispatchers.IO) {
                     container.backupRepository.importJson(text, targetAccountId = accountId)
                 }
+                // A restore that could not read a row must say so, by table name.
+                val lost = if (result.dropped.isEmpty()) {
+                    ""
+                } else {
+                    " ${result.droppedTotal} rows could not be read and were left out: " +
+                        result.dropped.entries.joinToString(", ") { "${it.key} ${it.value}" } + "."
+                }
                 _events.emit(
                     SettingsEvent.Message(
-                        "Backup merged: ${result.added} added, ${result.skipped} kept.",
+                        "Backup merged: ${result.added} added, ${result.skipped} kept.$lost",
                         "🧺",
                     ),
                 )
