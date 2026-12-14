@@ -74,10 +74,17 @@ fun UndoHost(container: AppContainer, modifier: Modifier = Modifier) {
                 text = "Undo",
                 onClick = {
                     scope.launch {
-                        val label = container.undoRepository.undo()
-                        dismissedId = current.id
-                        visibleId = -1L
-                        if (label != null) toaster.show("Undone: $label", "↩️")
+                        try {
+                            val label = container.undoRepository.undo()
+                            dismissedId = current.id
+                            visibleId = -1L
+                            if (label != null) toaster.show("Undone: $label", "↩️")
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (failed: Exception) {
+                            // The row is still in the journal, so a second tap can retry.
+                            toaster.show("The undo did not work. It is still in the journal.", "🍵")
+                        }
                     }
                 },
                 size = ButtonSize.Sm,

@@ -80,11 +80,15 @@ class UndoRepository(private val db: HerbariumDatabase) {
         return id
     }
 
-    /** Returns the label that was undone, or null when the journal is empty. */
+    /**
+     * Returns the label that was undone, or null when the journal is empty.
+     * Throws when the restore fails: the transaction rolls back, the row stays,
+     * and a second tap can try again instead of a lost restore reading as done.
+     */
     suspend fun undo(): String? = withContext(Dispatchers.IO) {
         val action = dao.latest() ?: return@withContext null
         db.withTransaction {
-            runCatching { apply(action) }
+            apply(action)
             dao.delete(action.id)
         }
         action.label
@@ -131,6 +135,8 @@ class UndoRepository(private val db: HerbariumDatabase) {
                 val rec = db.recurringDao().byId(payload.getLong("recurringId"))
                 if (rec != null) db.recurringDao().update(rec.copy(nextEpochDay = payload.getLong("oldNext")))
             }
+            // An action this build cannot replay is a failure, not a no-op: keep it.
+            else -> throw IllegalArgumentException("Unknown undo action: ${action.kind}")
         }
     }
 
