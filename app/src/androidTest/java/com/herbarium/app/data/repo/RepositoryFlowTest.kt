@@ -9,8 +9,11 @@ import com.herbarium.app.data.db.AccountEntity
 import com.herbarium.app.data.db.CategoryEntity
 import com.herbarium.app.data.db.CustomChallengeEntity
 import com.herbarium.app.data.db.HerbariumDatabase
+import com.herbarium.app.data.db.NotificationEntity
+import com.herbarium.app.data.db.PointEventEntity
 import com.herbarium.app.domain.ExpenseSplit
 import com.herbarium.app.domain.Frequency
+import com.herbarium.app.domain.RewardCatalog
 import com.herbarium.app.domain.Recurring
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +34,32 @@ class RepositoryFlowTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
+    fun theFirstEntryBonusCountsTheLogReasonsByName() = runBlocking {
+        val db = open()
+        try {
+            val day = 20_000L
+            db.rewardDao().insertPointsIgnore(
+                listOf(
+                    PointEventEntity(id = 1, delta = 15, reason = "log", epochDay = day, createdAt = 1),
+                    PointEventEntity(id = 2, delta = 10, reason = "log+daily", epochDay = day, createdAt = 2),
+                    PointEventEntity(
+                        id = 3,
+                        delta = 60,
+                        reason = "achievement:first_entry",
+                        epochDay = day,
+                        createdAt = 3,
+                    ),
+                ),
+            )
+
+            assertEquals(2, db.rewardDao().logCountOn(day, RewardCatalog.LOG_REASONS))
+            assertEquals(0, db.rewardDao().logCountOn(day + 1, RewardCatalog.LOG_REASONS))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
     fun theAppOptsOutOfAndroidBackup() {
         val flags = context.applicationInfo.flags
         assertEquals("Android backup must stay off", 0, flags and ApplicationInfo.FLAG_ALLOW_BACKUP)
@@ -44,7 +73,7 @@ class RepositoryFlowTest {
             seed(db)
             val undo = UndoRepository(db)
             val expenses = ExpenseRepository(db, RewardRepository(db, scope), undo)
-            val inbox = NotificationRepository(db)
+            val inbox = db.notificationDao()
 
             val saved = expenses.save(
                 id = 0,
@@ -68,18 +97,20 @@ class RepositoryFlowTest {
             assertNotNull(expenses.byId(saved.id))
             assertEquals(2, expenses.splitsFor(saved.id).size)
 
-            inbox.add("A note", "Body")
-            assertEquals(1, inbox.unread.first())
-            inbox.markAllRead()
-            assertEquals(0, inbox.unread.first())
+            inbox.insert(NotificationEntity(title = "A note", body = "Body", kind = "note", createdAt = 1))
+            assertEquals(1, inbox.observeUnread().first())
+            inbox.markAllRead(2)
+            assertEquals(0, inbox.observeUnread().first())
 
-            val extraId = inbox.add("Another note", "Body")
-            assertEquals(2, inbox.items.first().size)
-            inbox.remove(extraId)
-            assertEquals(1, inbox.items.first().size)
-            assertTrue(inbox.items.first().none { it.id == extraId })
+            val extraId = inbox.insert(
+                NotificationEntity(title = "Another note", body = "Body", kind = "note", createdAt = 3),
+            )
+            assertEquals(2, inbox.observeAll().first().size)
+            inbox.deleteById(extraId)
+            assertEquals(1, inbox.observeAll().first().size)
+            assertTrue(inbox.observeAll().first().none { it.id == extraId })
             inbox.clear()
-            assertTrue(inbox.items.first().isEmpty())
+            assertTrue(inbox.observeAll().first().isEmpty())
         } finally {
             scope.cancel()
             db.close()

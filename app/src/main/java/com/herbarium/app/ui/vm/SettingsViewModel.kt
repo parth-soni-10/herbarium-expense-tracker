@@ -12,6 +12,7 @@ import com.herbarium.app.data.prefs.normalizeUserName
 import com.herbarium.app.di.AppContainer
 import com.herbarium.app.domain.BudgetPeriod
 import com.herbarium.app.domain.Category
+import com.herbarium.app.domain.defaultAccountId
 import com.herbarium.app.domain.CollectibleKind
 import com.herbarium.app.domain.RewardCatalog
 import com.herbarium.app.domain.toUi
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -144,12 +146,20 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             runCatching {
                 val json = withContext(Dispatchers.IO) { container.backupRepository.exportJson() }
-                withContext(Dispatchers.IO) {
-                    resolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(json) }
+                val written = withContext(Dispatchers.IO) {
+                    val stream = resolver.openOutputStream(uri) ?: return@withContext false
+                    stream.bufferedWriter(Charsets.UTF_8).use { it.write(json) }
+                    true
+                }
+                // A picker can hand back a URI that opens no stream. Say so; do not
+                // tell the person a backup exists when nothing was written.
+                if (!written) {
+                    _events.emit(SettingsEvent.Message("The backup was not written. Pick another folder.", "💾"))
+                    return@runCatching
                 }
                 _events.emit(SettingsEvent.Message("Backup written. Keep it somewhere safe.", "💾"))
             }.onFailure {
-                _events.emit(SettingsEvent.Message("The backup could not be written.", "🍵"))
+                _events.emit(SettingsEvent.Message("The backup was not written. Pick another folder.", "💾"))
             }
         }
     }
@@ -160,14 +170,23 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 val text = withContext(Dispatchers.IO) {
                     resolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                 } ?: error("empty")
-                // The restore writes into the account in use when it starts.
-                val accountId = state.value.settings.lastAccountId
+                // The restore writes into the account in use when it starts: the last one
+                // used, or the first one shown when none was used yet (never a seed id).
+                val accountId = state.value.settings.lastAccountId.takeIf { it > 0L }
+                    ?: defaultAccountId(container.accountsRepository.accounts.first())
                 val result = withContext(Dispatchers.IO) {
                     container.backupRepository.importJson(text, targetAccountId = accountId)
                 }
+                // A restore that could not read a row must say so, by table name.
+                val lost = if (result.dropped.isEmpty()) {
+                    ""
+                } else {
+                    " ${result.droppedTotal} rows could not be read and were left out: " +
+                        result.dropped.entries.joinToString(", ") { "${it.key} ${it.value}" } + "."
+                }
                 _events.emit(
                     SettingsEvent.Message(
-                        "Backup merged: ${result.added} added, ${result.skipped} kept.",
+                        "Backup merged: ${result.added} added, ${result.skipped} kept.$lost",
                         "🧺",
                     ),
                 )
@@ -284,9 +303,14 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             }
             busy.value = false
             result.onSuccess { count ->
-                _events.emit(SettingsEvent.Exported(count))
+                // A null count means the file could not be opened, so nothing was written.
+                if (count == null) {
+                    _events.emit(SettingsEvent.Message("The export did not write a file. Try another folder.", "😅"))
+                } else {
+                    _events.emit(SettingsEvent.Exported(count))
+                }
             }.onFailure {
-                _events.emit(SettingsEvent.Message("The export stumbled. Try another folder.", "😅"))
+                _events.emit(SettingsEvent.Message("The export did not write a file. Try another folder.", "😅"))
             }
         }
     }

@@ -94,6 +94,33 @@ class BackupRoundTripTest {
         }
     }
 
+    @Test
+    fun aRestoreCountsTheRowsItCouldNotRead() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, HerbariumDatabase::class.java).build()
+        try {
+            val json = """
+                {
+                  "app": "Herbarium",
+                  "version": 3,
+                  "expenses": [
+                    {"id": 1, "amount": 500, "category": 1, "note": "good", "epochDay": 20000, "createdAt": 1, "account": 1},
+                    {"id": "not a number", "amount": 500, "category": 1, "note": "bad", "epochDay": 20000, "createdAt": 1, "account": 1}
+                  ]
+                }
+            """.trimIndent()
+
+            val result = BackupRepository(db).importJson(json)
+
+            assertEquals(1, result.added)
+            assertEquals(0, result.skipped)
+            assertEquals(1, result.droppedTotal)
+            assertEquals(mapOf("expenses" to 1), result.dropped)
+            assertEquals(1, db.expenseDao().all().size)
+        } finally {
+            db.close()
+        }
+    }
+
     /** One account, one entry, one split and one bill, all under account 1. */
     private suspend fun seedOneAccount(db: HerbariumDatabase) {
         db.categoryDao().insert(

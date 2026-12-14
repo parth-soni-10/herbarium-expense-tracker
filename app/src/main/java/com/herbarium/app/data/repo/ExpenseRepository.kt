@@ -6,7 +6,8 @@ import com.herbarium.app.data.db.ExpenseEntity
 import com.herbarium.app.data.db.ExpenseSplitEntity
 import com.herbarium.app.data.db.HerbariumDatabase
 import com.herbarium.app.domain.Category
-import com.herbarium.app.domain.OTHER_CATEGORY_ID
+import com.herbarium.app.domain.OTHER_CATEGORY_NAME
+import com.herbarium.app.domain.RewardCatalog
 import com.herbarium.app.domain.missingDefaultDrawers
 import com.herbarium.app.domain.Expense
 import com.herbarium.app.domain.ExpenseSplit
@@ -58,7 +59,7 @@ class ExpenseRepository(
         val now = System.currentTimeMillis()
         val cleanSplits = splits.filter { it.amountMinor > 0 && it.accountId > 0 }
         if (id == 0L) {
-            val firstOfDay = db.rewardDao().logCountOn(epochDay) == 0
+            val firstOfDay = db.rewardDao().logCountOn(epochDay, RewardCatalog.LOG_REASONS) == 0
             val result = db.withTransaction {
                 val newId = expenseDao.insert(
                     ExpenseEntity(
@@ -157,7 +158,9 @@ class ExpenseRepository(
                 val categories = categoryDao.all()
                 if (categories.isEmpty()) return@withTransaction CsvImportResult(0, entries.size)
                 val byName = categories.associateBy { it.name.trim().lowercase() }
-                val fallback = categories.firstOrNull { it.id == OTHER_CATEGORY_ID } ?: categories.first()
+                val fallback = categories.firstOrNull {
+                    it.name.trim().equals(OTHER_CATEGORY_NAME, ignoreCase = true)
+                } ?: categories.first()
                 val accounts = db.accountDao().all()
                 val target = accounts.firstOrNull { it.id == accountId && !it.isArchived }?.id
                     ?: accounts.firstOrNull { !it.isArchived }?.id

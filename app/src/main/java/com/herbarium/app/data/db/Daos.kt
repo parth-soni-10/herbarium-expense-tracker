@@ -88,8 +88,8 @@ interface RewardDao {
     @Query("SELECT COALESCE(SUM(delta), 0) FROM point_events WHERE epochDay = :epochDay")
     suspend fun pointsOn(epochDay: Long): Int
 
-    @Query("SELECT COUNT(*) FROM point_events WHERE epochDay = :epochDay AND reason LIKE 'log%'")
-    suspend fun logCountOn(epochDay: Long): Int
+    @Query("SELECT COUNT(*) FROM point_events WHERE epochDay = :epochDay AND reason IN (:reasons)")
+    suspend fun logCountOn(epochDay: Long, reasons: List<String>): Int
 
     @Insert
     suspend fun addPointEvent(event: PointEventEntity)

@@ -17,7 +17,15 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class BackupResult(val added: Int, val skipped: Int, val total: Int)
+data class BackupResult(
+    val added: Int,
+    val skipped: Int,
+    val total: Int,
+    /** Table name to the number of rows in the file that could not be read. */
+    val dropped: Map<String, Int> = emptyMap(),
+) {
+    val droppedTotal: Int get() = dropped.values.sum()
+}
 
 /**
  * Versioned JSON backup with a merge import. IDs are preserved and clashes are
@@ -116,31 +124,28 @@ class BackupRepository(private val db: HerbariumDatabase) {
         }
         var added = 0
         var skipped = 0
+        val dropped = LinkedHashMap<String, Int>()
         db.withTransaction {
             val categoryIds = db.categoryDao().all().mapTo(HashSet()) { it.id }
-            val categories = array(root, "categories").mapNotNull { o ->
-                runCatching {
-                    CategoryEntity(
-                        id = o.getLong("id"), name = o.getString("name"), emoji = o.getString("emoji"),
-                        paletteIndex = o.optInt("palette"), budgetMinor = o.optLong("budget"),
-                        sortOrder = o.optInt("sort"), isCustom = o.optBoolean("custom"),
-                    )
-                }.getOrNull()
+            val categories = read("categories", root, dropped) { o ->
+                CategoryEntity(
+                    id = o.getLong("id"), name = o.getString("name"), emoji = o.getString("emoji"),
+                    paletteIndex = o.optInt("palette"), budgetMinor = o.optLong("budget"),
+                    sortOrder = o.optInt("sort"), isCustom = o.optBoolean("custom"),
+                )
             }
             val newCategories = categories.filter { categoryIds.add(it.id) }
             db.categoryDao().insertAllIgnore(newCategories)
             added += newCategories.size; skipped += categories.size - newCategories.size
 
             val accountIds = db.accountDao().all().mapTo(HashSet()) { it.id }
-            val accounts = array(root, "accounts").mapNotNull { o ->
-                runCatching {
-                    AccountEntity(
-                        id = o.getLong("id"), name = o.getString("name"), kind = o.getString("kind"),
-                        openingBalanceMinor = o.optLong("opening"), last4 = o.optString("last4"),
-                        sortOrder = o.optInt("sort"), emoji = o.optString("emoji", "🏦"),
-                        paletteIndex = o.optInt("palette"), isArchived = o.optBoolean("archived"),
-                    )
-                }.getOrNull()
+            val accounts = read("accounts", root, dropped) { o ->
+                AccountEntity(
+                    id = o.getLong("id"), name = o.getString("name"), kind = o.getString("kind"),
+                    openingBalanceMinor = o.optLong("opening"), last4 = o.optString("last4"),
+                    sortOrder = o.optInt("sort"), emoji = o.optString("emoji", "🏦"),
+                    paletteIndex = o.optInt("palette"), isArchived = o.optBoolean("archived"),
+                )
             }
             val newAccounts = accounts.filter { accountIds.add(it.id) }
             db.accountDao().insertAllIgnore(newAccounts)
@@ -157,93 +162,79 @@ class BackupRepository(private val db: HerbariumDatabase) {
                 ?: 1L
 
             val moveIds = db.accountMoveDao().all().mapTo(HashSet()) { it.id }
-            val moves = array(root, "moves").mapNotNull { o ->
-                runCatching {
-                    AccountMoveEntity(
-                        id = o.getLong("id"), kind = o.getString("kind"),
-                        fromAccountId = o.getLong("from"), toAccountId = o.getLong("to"),
-                        amountMinor = o.getLong("amount"), note = o.optString("note"),
-                        epochDay = o.getLong("epochDay"), createdAt = o.optLong("createdAt"),
-                    )
-                }.getOrNull()
+            val moves = read("moves", root, dropped) { o ->
+                AccountMoveEntity(
+                    id = o.getLong("id"), kind = o.getString("kind"),
+                    fromAccountId = o.getLong("from"), toAccountId = o.getLong("to"),
+                    amountMinor = o.getLong("amount"), note = o.optString("note"),
+                    epochDay = o.getLong("epochDay"), createdAt = o.optLong("createdAt"),
+                )
             }
             val newMoves = moves.filter { moveIds.add(it.id) }
             db.accountMoveDao().insertAllIgnore(newMoves)
             added += newMoves.size; skipped += moves.size - newMoves.size
 
             val expenseIds = db.expenseDao().all().mapTo(HashSet()) { it.id }
-            val expenses = array(root, "expenses").mapNotNull { o ->
-                runCatching {
-                    ExpenseEntity(
-                        id = o.getLong("id"), amountMinor = o.getLong("amount"),
-                        categoryId = o.getLong("category"), note = o.optString("note"),
-                        epochDay = o.getLong("epochDay"), createdAt = o.optLong("createdAt"),
-                        accountId = accountFor(o.optLong("account", 1)), giftCardLast4 = o.optString("last4"),
-                        isIncome = o.optBoolean("income"),
-                    )
-                }.getOrNull()
+            val expenses = read("expenses", root, dropped) { o ->
+                ExpenseEntity(
+                    id = o.getLong("id"), amountMinor = o.getLong("amount"),
+                    categoryId = o.getLong("category"), note = o.optString("note"),
+                    epochDay = o.getLong("epochDay"), createdAt = o.optLong("createdAt"),
+                    accountId = accountFor(o.optLong("account", 1)), giftCardLast4 = o.optString("last4"),
+                    isIncome = o.optBoolean("income"),
+                )
             }
             val newExpenses = expenses.filter { expenseIds.add(it.id) }
             db.expenseDao().insertAllIgnore(newExpenses)
             added += newExpenses.size; skipped += expenses.size - newExpenses.size
 
             val splitIds = db.splitDao().all().mapTo(HashSet()) { it.id }
-            val splits = array(root, "splits").mapNotNull { o ->
-                runCatching {
-                    ExpenseSplitEntity(
-                        id = o.getLong("id"), expenseId = o.getLong("expense"),
-                        accountId = accountFor(o.getLong("account")), amountMinor = o.getLong("amount"),
-                    )
-                }.getOrNull()
+            val splits = read("splits", root, dropped) { o ->
+                ExpenseSplitEntity(
+                    id = o.getLong("id"), expenseId = o.getLong("expense"),
+                    accountId = accountFor(o.getLong("account")), amountMinor = o.getLong("amount"),
+                )
             }
             val newSplits = splits.filter { splitIds.add(it.id) }
             db.splitDao().insertAllIgnore(newSplits)
             added += newSplits.size; skipped += splits.size - newSplits.size
 
             val recurringIds = db.recurringDao().all().mapTo(HashSet()) { it.id }
-            val recurring = array(root, "recurring").mapNotNull { o ->
-                runCatching {
-                    RecurringEntity(
-                        id = o.getLong("id"), title = o.getString("title"), amountMinor = o.getLong("amount"),
-                        categoryId = o.getLong("category"), accountId = accountFor(o.getLong("account")),
-                        frequency = o.getString("frequency"), dayOfMonth = o.optInt("day", 1),
-                        nextEpochDay = o.getLong("next"), note = o.optString("note"),
-                        isActive = o.optBoolean("active", true), createdAt = o.optLong("createdAt"),
-                        isIncome = o.optBoolean("income"),
-                    )
-                }.getOrNull()
+            val recurring = read("recurring", root, dropped) { o ->
+                RecurringEntity(
+                    id = o.getLong("id"), title = o.getString("title"), amountMinor = o.getLong("amount"),
+                    categoryId = o.getLong("category"), accountId = accountFor(o.getLong("account")),
+                    frequency = o.getString("frequency"), dayOfMonth = o.optInt("day", 1),
+                    nextEpochDay = o.getLong("next"), note = o.optString("note"),
+                    isActive = o.optBoolean("active", true), createdAt = o.optLong("createdAt"),
+                    isIncome = o.optBoolean("income"),
+                )
             }
             val newRecurring = recurring.filter { recurringIds.add(it.id) }
             db.recurringDao().insertAllIgnore(newRecurring)
             added += newRecurring.size; skipped += recurring.size - newRecurring.size
 
-            val points = array(root, "points").mapNotNull { o ->
-                runCatching {
-                    PointEventEntity(
-                        id = o.getLong("id"), delta = o.getInt("delta"), reason = o.optString("reason"),
-                        epochDay = o.optLong("epochDay"), createdAt = o.optLong("createdAt"),
-                    )
-                }.getOrNull()
+            val points = read("points", root, dropped) { o ->
+                PointEventEntity(
+                    id = o.getLong("id"), delta = o.getInt("delta"), reason = o.optString("reason"),
+                    epochDay = o.optLong("epochDay"), createdAt = o.optLong("createdAt"),
+                )
             }
             val existingPointIds = db.rewardDao().allPoints().mapTo(HashSet()) { it.id }
             val newPoints = points.filter { existingPointIds.add(it.id) }
             db.rewardDao().insertPointsIgnore(newPoints)
             added += newPoints.size; skipped += points.size - newPoints.size
 
-            val unlocks = array(root, "unlocks").mapNotNull { o ->
-                runCatching {
-                    UnlockEntity(o.getString("key"), o.optString("kind"), o.optLong("at"))
-                }.getOrNull()
+            val unlocks = read("unlocks", root, dropped) { o ->
+                UnlockEntity(o.getString("key"), o.optString("kind"), o.optLong("at"))
             }
             val existingUnlockKeys = db.rewardDao().allUnlocks().mapTo(HashSet()) { it.key }
             val newUnlocks = unlocks.filter { existingUnlockKeys.add(it.key) }
             db.rewardDao().insertUnlocksIgnore(newUnlocks)
             added += newUnlocks.size; skipped += unlocks.size - newUnlocks.size
 
-            val claims = array(root, "claims").mapNotNull { o ->
-                runCatching {
-                    ClaimEntity(o.getString("id"), o.optInt("points"), o.optLong("at"))
-                }.getOrNull()
+            val claims = read("claims", root, dropped) { o ->
+                ClaimEntity(o.getString("id"), o.optInt("points"), o.optLong("at"))
             }
             val existingClaimIds = db.rewardDao().allClaims().mapTo(HashSet()) { it.id }
             val newClaims = claims.filter { existingClaimIds.add(it.id) }
@@ -251,29 +242,58 @@ class BackupRepository(private val db: HerbariumDatabase) {
             added += newClaims.size; skipped += claims.size - newClaims.size
 
             val challengeIds = db.challengeDao().all().mapTo(HashSet()) { it.id }
-            val challenges = array(root, "challenges").mapNotNull { o ->
-                runCatching {
-                    CustomChallengeEntity(
-                        id = o.getLong("id"), title = o.getString("title"),
-                        description = o.optString("description"), emoji = o.optString("emoji", "🎯"),
-                        kind = o.getString("kind"), goal = o.optInt("goal", 1),
-                        categoryId = o.optLong("category"), targetMinor = o.optLong("target"),
-                        startEpoch = o.getLong("start"), endEpoch = o.getLong("end"),
-                        reward = o.optInt("reward", 30), createdAt = o.optLong("createdAt"),
-                    )
-                }.getOrNull()
+            val challenges = read("challenges", root, dropped) { o ->
+                CustomChallengeEntity(
+                    id = o.getLong("id"), title = o.getString("title"),
+                    description = o.optString("description"), emoji = o.optString("emoji", "🎯"),
+                    kind = o.getString("kind"), goal = o.optInt("goal", 1),
+                    categoryId = o.optLong("category"), targetMinor = o.optLong("target"),
+                    startEpoch = o.getLong("start"), endEpoch = o.getLong("end"),
+                    reward = o.optInt("reward", 30), createdAt = o.optLong("createdAt"),
+                )
             }
             val newChallenges = challenges.filter { challengeIds.add(it.id) }
             db.challengeDao().insertAllIgnore(newChallenges)
             added += newChallenges.size; skipped += challenges.size - newChallenges.size
         }
-        BackupResult(added = added, skipped = skipped, total = added + skipped)
+        BackupResult(added = added, skipped = skipped, total = added + skipped, dropped = dropped)
     }
 
-    private fun array(root: JSONObject, key: String): List<JSONObject> {
+    /**
+     * The rows of one table. An entry that is not a JSON object is counted under
+     * [key] in [dropped], so a restore that loses rows cannot report a full merge.
+     */
+    private fun array(root: JSONObject, key: String, dropped: MutableMap<String, Int>): List<JSONObject> {
         val a = root.optJSONArray(key) ?: return emptyList()
-        return (0 until a.length()).mapNotNull { i ->
-            runCatching { a.getJSONObject(i) }.getOrNull()
+        val rows = ArrayList<JSONObject>(a.length())
+        for (i in 0 until a.length()) {
+            val row = runCatching { a.getJSONObject(i) }.getOrNull()
+            if (row == null) {
+                dropped[key] = (dropped[key] ?: 0) + 1
+            } else {
+                rows += row
+            }
         }
+        return rows
+    }
+
+    /** Reads every row it can and counts the ones [map] rejects, by table name. */
+    private inline fun <T : Any> read(
+        key: String,
+        root: JSONObject,
+        dropped: MutableMap<String, Int>,
+        map: (JSONObject) -> T,
+    ): List<T> {
+        val rows = array(root, key, dropped)
+        val out = ArrayList<T>(rows.size)
+        for (row in rows) {
+            val value = runCatching { map(row) }.getOrNull()
+            if (value == null) {
+                dropped[key] = (dropped[key] ?: 0) + 1
+            } else {
+                out += value
+            }
+        }
+        return out
     }
 }

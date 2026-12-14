@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.4.7
+
+- **A write that did nothing says so.** A file picker can return a place that opens no
+  file. The backup screen said the backup was written, and a CSV export said it saved a
+  file with zero entries. Both now say the file was not written.
+- **A failed undo stays in the journal.** A restore that failed was marked done and its
+  journal row was deleted. The row stays now, and the undo bar says the action is still
+  in the journal, so a second tap can retry.
+- **A restore counts the rows it dropped.** A backup row that could not be read entered
+  neither "added" nor "kept", so a restore that lost rows looked complete. The merge
+  message now names each table and how many of its rows were left out.
+- **One sum rule for every total.** The non-income sum in a date range was written six
+  times with three end rules. One function now serves the home totals, the budget window
+  and a challenge cap, so they cannot differ by one day.
+- **One amount rule for both fields.** The keypad and the split amount each had their own
+  text rule, and the split amount took any number of decimals. Both use one rule now: two
+  decimals at most.
+- **No hidden seed keys.** The first-entry-of-day bonus depended on a hidden `log` string,
+  and two rows were found by fixed ids. The bonus counts its two named reasons, the Other
+  drawer is found by name, and the default account is the first one shown.
+- **Less code that only forwards.** Two classes that passed every call straight to the
+  database are gone; their callers use the database object directly.
+- Tests: `SpendRangeTest` (66 date ranges against the old sum), `SeedKeyTest` (a reordered
+  drawer and account), and new cases in `MoneyTest`, `BackupRoundTripTest` and
+  `RepositoryFlowTest`. 68 unit tests in total.
+
 ## 1.4.6
 
 - **CSV keeps income.** The file had no income column, so an export and a read back turned

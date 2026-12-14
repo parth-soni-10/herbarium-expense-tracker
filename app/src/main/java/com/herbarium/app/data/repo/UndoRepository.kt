@@ -80,11 +80,15 @@ class UndoRepository(private val db: HerbariumDatabase) {
         return id
     }
 
-    /** Returns the label that was undone, or null when the journal is empty. */
+    /**
+     * Returns the label that was undone, or null when the journal is empty.
+     * Throws when the restore fails: the transaction rolls back, the row stays,
+     * and a second tap can try again instead of a lost restore reading as done.
+     */
     suspend fun undo(): String? = withContext(Dispatchers.IO) {
         val action = dao.latest() ?: return@withContext null
         db.withTransaction {
-            runCatching { apply(action) }
+            apply(action)
             dao.delete(action.id)
         }
         action.label
@@ -131,6 +135,8 @@ class UndoRepository(private val db: HerbariumDatabase) {
                 val rec = db.recurringDao().byId(payload.getLong("recurringId"))
                 if (rec != null) db.recurringDao().update(rec.copy(nextEpochDay = payload.getLong("oldNext")))
             }
+            // An action this build cannot replay is a failure, not a no-op: keep it.
+            else -> throw IllegalArgumentException("Unknown undo action: ${action.kind}")
         }
     }
 
@@ -171,42 +177,4 @@ class UndoRepository(private val db: HerbariumDatabase) {
             ExpenseSplitEntity(expenseId = 0L, accountId = o.getLong("account"), amountMinor = o.getLong("amount"))
         }
     }
-}
-
-/**
- * A lightweight inbox. System notifications and in-app praise both write here;
- * the bell reads unread rows and the inbox marks them read.
- */
-class NotificationRepository(private val db: HerbariumDatabase) {
-    val items = db.notificationDao().observeAll()
-    val unread = db.notificationDao().observeUnread()
-
-    suspend fun add(title: String, body: String, kind: String = "note"): Long =
-        db.notificationDao().insert(
-            com.herbarium.app.data.db.NotificationEntity(
-                title = title,
-                body = body,
-                kind = kind,
-                createdAt = System.currentTimeMillis(),
-            ),
-        )
-
-    suspend fun markRead(id: Long) = db.notificationDao().markRead(id, System.currentTimeMillis())
-
-    suspend fun markAllRead() = db.notificationDao().markAllRead(System.currentTimeMillis())
-
-    suspend fun remove(id: Long) = db.notificationDao().deleteById(id)
-
-    suspend fun clear() = db.notificationDao().clear()
-}
-
-class ChallengeRepository(private val db: HerbariumDatabase) {
-    val items = db.challengeDao().observeAll()
-
-    suspend fun add(challenge: com.herbarium.app.data.db.CustomChallengeEntity): Long =
-        db.challengeDao().insert(challenge)
-
-    suspend fun clear() = db.challengeDao().clear()
-
-    suspend fun delete(id: Long) = db.challengeDao().delete(id)
 }

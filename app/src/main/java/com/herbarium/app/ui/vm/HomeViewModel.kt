@@ -60,7 +60,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         container.expenseRepository.categories,
         container.settingsRepository.settings,
         container.rewardRepository.points,
-        container.notificationRepository.unread,
+        container.notificationDao.observeUnread(),
     ) { expenses, categories, settings, points, unread ->
         build(expenses, categories, settings, points, unread)
     }

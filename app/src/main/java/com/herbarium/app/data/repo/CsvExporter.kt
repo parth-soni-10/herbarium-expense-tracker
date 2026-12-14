@@ -20,8 +20,9 @@ class CsvExporter {
         uri: Uri,
         rows: List<ExpenseUi>,
         currency: Currency,
-    ): Int = withContext(Dispatchers.IO) {
-        val stream = resolver.openOutputStream(uri) ?: return@withContext 0
+    ): Int? = withContext(Dispatchers.IO) {
+        // A URI that opens no stream is not an empty export, so it must not look like one.
+        val stream = resolver.openOutputStream(uri) ?: return@withContext null
         stream.bufferedWriter(Charsets.UTF_8).use { writer ->
             writer.write("\uFEFF")
             writer.write(HEADER + "\n")

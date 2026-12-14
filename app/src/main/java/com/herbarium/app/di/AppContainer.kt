@@ -7,9 +7,7 @@ import com.herbarium.app.data.repo.CsvExporter
 import com.herbarium.app.data.repo.CsvImporter
 import com.herbarium.app.data.repo.AccountsRepository
 import com.herbarium.app.data.repo.BackupRepository
-import com.herbarium.app.data.repo.ChallengeRepository
 import com.herbarium.app.data.repo.ExpenseRepository
-import com.herbarium.app.data.repo.NotificationRepository
 import com.herbarium.app.data.repo.RecurringRepository
 import com.herbarium.app.data.repo.RewardRepository
 import com.herbarium.app.data.repo.UndoRepository
@@ -42,9 +40,10 @@ class AppContainer(context: Context) {
     val expenseRepository = ExpenseRepository(database, rewardRepository, undoRepository)
     val accountsRepository = AccountsRepository(database, undoRepository)
     val recurringRepository = RecurringRepository(database, expenseRepository, undoRepository)
-    val notificationRepository = NotificationRepository(database)
-    val updateRepository = UpdateRepository(appContext, notificationRepository, appScope)
-    val challengeRepository = ChallengeRepository(database)
+    // Plain DAOs: these two used to sit behind repositories that only forwarded the call.
+    val notificationDao = database.notificationDao()
+    val updateRepository = UpdateRepository(appContext, notificationDao, appScope)
+    val challengeDao = database.challengeDao()
     val backupRepository = BackupRepository(database)
     val csvExporter = CsvExporter()
     val csvImporter = CsvImporter()
@@ -73,8 +72,8 @@ class AppContainer(context: Context) {
         rewardRepository.reset()
         recurringRepository.clear()
         accountsRepository.reset()
-        notificationRepository.clear()
-        challengeRepository.clear()
+        notificationDao.clear()
+        challengeDao.clear()
     }
 
     init {

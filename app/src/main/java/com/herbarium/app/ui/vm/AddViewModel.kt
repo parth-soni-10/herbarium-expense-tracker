@@ -132,7 +132,8 @@ class AddViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun setSplitAmount(value: String) {
-        _state.update { it.copy(splitAmountText = value.filter { c -> c.isDigit() || c == '.' }.take(9)) }
+        // Same rule as the keypad, so the split field cannot hold a third decimal.
+        _state.update { it.copy(splitAmountText = Money.sanitizeAmount(value)) }
     }
 
     fun selectCategory(categoryId: Long) {
@@ -150,19 +151,9 @@ class AddViewModel(private val container: AppContainer) : ViewModel() {
         _state.update { if (it.editingId == 0L) it.copy(selectedCategoryId = categoryId) else it }
     }
 
+    /** The keypad and the split field share one rule: [Money.sanitizeAmount]. */
     fun key(key: String) {
-        val current = _state.value.amount
-        val next = when (key) {
-            "⌫" -> current.dropLast(1)
-            "." -> if (current.contains('.')) current else if (current.isEmpty()) "0." else "$current."
-            else -> {
-                val decimals = current.substringAfter('.', "").length
-                if (current.contains('.') && decimals >= 2) current
-                else if (!current.contains('.') && current.replace(".", "").length >= 7) current
-                else if (current == "0") key else current + key
-            }
-        }
-        _state.update { it.copy(amount = next) }
+        _state.update { it.copy(amount = Money.keypadAmount(it.amount, key)) }
     }
 
     fun setNote(note: String) = _state.update { it.copy(note = note.take(120)) }
@@ -225,10 +216,13 @@ class AddViewModel(private val container: AppContainer) : ViewModel() {
                     container.voice.action((minor + current.epochDay).toInt())
                 }
                 if (result.isNew) {
-                    container.notificationRepository.add(
-                        title = if (current.isIncome) "Income recorded" else "Entry tucked in",
-                        body = message,
-                        kind = "ledger",
+                    container.notificationDao.insert(
+                        com.herbarium.app.data.db.NotificationEntity(
+                            title = if (current.isIncome) "Income recorded" else "Entry tucked in",
+                            body = message,
+                            kind = "ledger",
+                            createdAt = System.currentTimeMillis(),
+                        ),
                     )
                 }
                 _events.emit(AddEvent.Saved(result.isNew, message))

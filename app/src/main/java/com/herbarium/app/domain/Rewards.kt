@@ -62,6 +62,11 @@ object RewardCatalog {
     const val POINTS_PER_LOG = 10
     const val POINTS_FIRST_OF_DAY = 5
 
+    /** The reasons that award an entry. The once-a-day bonus counts both, by name. */
+    const val POINT_REASON_LOG = "log"
+    const val POINT_REASON_LOG_DAILY = "log+daily"
+    val LOG_REASONS: List<String> = listOf(POINT_REASON_LOG, POINT_REASON_LOG_DAILY)
+
     val collectibles: List<Collectible> = listOf(
         Collectible("herb-mint", "Mint Sprig", CollectibleKind.HERB, 15, 0, "A tiny green hello — for your very first entries."),
         Collectible("lantern-paper", "Paper Lantern", CollectibleKind.LANTERN, 25, 0, "A warm glow for the evenings you check in."),
@@ -149,12 +154,10 @@ object RewardCatalog {
         val completedDays = HashSet<Long>()
         var entries = 0
         var notes = 0
-        var spent = 0L
         for (e in weekExpenses) {
             if (e.epochDay < weekStart || e.epochDay >= end) continue
             entries++
             if (e.note.isNotBlank()) notes++
-            spent += e.amountMinor
             if (e.epochDay < today) completedDays += e.epochDay
         }
         val noSpendSoFar = if (today > weekStart) {

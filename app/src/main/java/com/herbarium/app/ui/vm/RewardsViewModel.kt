@@ -59,7 +59,7 @@ class RewardsViewModel(private val container: AppContainer) : ViewModel() {
         container.expenseRepository.categories,
         container.rewardRepository.points,
         container.rewardRepository.claims,
-        container.challengeRepository.items,
+        container.challengeDao.observeAll(),
     ) { expenses, categories, points, claims, challenges ->
         build(expenses, categories, points, claims, challenges)
     }
@@ -137,7 +137,7 @@ class RewardsViewModel(private val container: AppContainer) : ViewModel() {
         val effectiveGoal = if (kind == CustomChallengeKind.CATEGORY_CAP) 1 else goal
         viewModelScope.launch {
             val (start, end) = CustomChallenges.defaultWindow(Dates.todayEpochDay(), weekly)
-            container.challengeRepository.add(
+            container.challengeDao.insert(
                 com.herbarium.app.data.db.CustomChallengeEntity(
                     title = title.trim().take(40),
                     description = kind.label,
@@ -162,7 +162,7 @@ class RewardsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun deleteCustom(progress: CustomChallengeProgress) {
         viewModelScope.launch {
-            container.challengeRepository.delete(progress.challenge.id)
+            container.challengeDao.delete(progress.challenge.id)
         }
     }
 
