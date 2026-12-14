@@ -183,11 +183,24 @@ jobs:
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$ANDROID_SDK_ROOT/emulator:$PATH"
           SDKMANAGER=$(find "$ANDROID_SDK_ROOT/cmdline-tools" -name sdkmanager -type f | sort | tail -n 1)
           AVDMANAGER="$(dirname "$SDKMANAGER")/avdmanager"
-          echo no | "$AVDMANAGER" create avd --force --name "$EMULATOR_AVD" \
-            --package "system-images;android-36;google_apis;x86_64"
+          if ! command -v emulator > /dev/null; then
+            echo "::error::No emulator binary under $ANDROID_SDK_ROOT/emulator. The SDK install step did not finish."
+            exit 1
+          fi
+          mkdir -p "$HOME/.android/avd"
+          echo no | "$AVDMANAGER" create avd --force -n "$EMULATOR_AVD" \
+            -k "system-images;android-36;google_apis;x86_64" || true
+          "$AVDMANAGER" list avd
+          # avdmanager can return 0 without writing the AVD (seen on 14 December), and
+          # then the launch fails with a message that names no cause. Check the files.
+          CONFIG="$HOME/.android/avd/$EMULATOR_AVD.avd/config.ini"
+          if [ ! -f "$CONFIG" ]; then
+            echo "::error::avdmanager did not write $CONFIG, so the emulator cannot start. The output above is its reason."
+            exit 1
+          fi
           # A hosted runner has 4 cores and 16 GB. The default AVD asks for 2 cores and
           # 2.5 GB, so give the emulator the whole runner: it boots in less time.
-          printf 'hw.cpu.ncore=4\nhw.ramSize=4096\n' >> "$HOME/.android/avd/$EMULATOR_AVD.avd/config.ini"
+          printf 'hw.cpu.ncore=4\nhw.ramSize=4096\n' >> "$CONFIG"
           adb start-server
           nohup emulator -avd "$EMULATOR_AVD" -port "$EMULATOR_PORT" \
             -memory 4096 -cores 4 -no-metrics \
