@@ -37,7 +37,8 @@ data class UserSettings(
     val reminderHour: Int = 20,
     val reminderMinute: Int = 0,
     val billReminders: Boolean = true,
-    val lastAccountId: Long = 1L,
+    /** 0 until an account is used: the app then picks the first account shown. */
+    val lastAccountId: Long = 0L,
     val lastCategoryId: Long = 1L,
     val haptics: Boolean = true,
     val biometricEnabled: Boolean = false,
@@ -91,7 +92,7 @@ class SettingsRepository(private val context: Context) {
                 reminderHour = prefs[Keys.reminderHour] ?: 20,
                 reminderMinute = prefs[Keys.reminderMinute] ?: 0,
                 billReminders = prefs[Keys.billReminders] ?: true,
-                lastAccountId = prefs[Keys.lastAccountId] ?: 1L,
+                lastAccountId = prefs[Keys.lastAccountId] ?: 0L,
                 lastCategoryId = prefs[Keys.lastCategoryId] ?: 1L,
                 haptics = prefs[Keys.haptics] ?: true,
                 biometricEnabled = prefs[Keys.biometric] ?: false,

@@ -10,8 +10,10 @@ import com.herbarium.app.data.db.CategoryEntity
 import com.herbarium.app.data.db.CustomChallengeEntity
 import com.herbarium.app.data.db.HerbariumDatabase
 import com.herbarium.app.data.db.NotificationEntity
+import com.herbarium.app.data.db.PointEventEntity
 import com.herbarium.app.domain.ExpenseSplit
 import com.herbarium.app.domain.Frequency
+import com.herbarium.app.domain.RewardCatalog
 import com.herbarium.app.domain.Recurring
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +32,32 @@ import org.junit.runner.RunWith
 class RepositoryFlowTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun theFirstEntryBonusCountsTheLogReasonsByName() = runBlocking {
+        val db = open()
+        try {
+            val day = 20_000L
+            db.rewardDao().insertPointsIgnore(
+                listOf(
+                    PointEventEntity(id = 1, delta = 15, reason = "log", epochDay = day, createdAt = 1),
+                    PointEventEntity(id = 2, delta = 10, reason = "log+daily", epochDay = day, createdAt = 2),
+                    PointEventEntity(
+                        id = 3,
+                        delta = 60,
+                        reason = "achievement:first_entry",
+                        epochDay = day,
+                        createdAt = 3,
+                    ),
+                ),
+            )
+
+            assertEquals(2, db.rewardDao().logCountOn(day, RewardCatalog.LOG_REASONS))
+            assertEquals(0, db.rewardDao().logCountOn(day + 1, RewardCatalog.LOG_REASONS))
+        } finally {
+            db.close()
+        }
+    }
 
     @Test
     fun theAppOptsOutOfAndroidBackup() {

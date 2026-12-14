@@ -82,6 +82,13 @@ fun ExpenseSplitEntity.toDomain() = ExpenseSplit(
     amountMinor = amountMinor,
 )
 
+/**
+ * The account the app picks when none was used yet: the first one shown, not a seed id.
+ * Zero when there is none, so a caller can still fall back to the file's own account.
+ */
+fun defaultAccountId(accounts: List<Account>): Long =
+    accounts.firstOrNull { !it.isArchived }?.id ?: 0L
+
 fun AccountEntity.toDomain() = Account(
     id = id,
     name = name,

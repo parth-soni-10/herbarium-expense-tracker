@@ -13,16 +13,20 @@ data class Category(
     val isCustom: Boolean,
 )
 
-/** The default drawer that catches records when another drawer goes away. */
-const val OTHER_CATEGORY_ID = 8L
+/**
+ * The default drawer that catches records when another drawer goes away.
+ * Found by name, because its id only happens to be 8 in the seed.
+ */
+const val OTHER_CATEGORY_NAME = "Other"
 
 /**
  * The drawer that takes over when [deletedId] goes away: Other first, else the first
  * other one. Null when nothing else is left.
  */
 fun newHomeFor(categories: List<Category>, deletedId: Long): Category? =
-    categories.firstOrNull { it.id == OTHER_CATEGORY_ID && it.id != deletedId }
-        ?: categories.firstOrNull { it.id != deletedId }
+    categories.firstOrNull {
+        it.id != deletedId && it.name.trim().equals(OTHER_CATEGORY_NAME, ignoreCase = true)
+    } ?: categories.firstOrNull { it.id != deletedId }
 
 @Immutable
 data class Expense(

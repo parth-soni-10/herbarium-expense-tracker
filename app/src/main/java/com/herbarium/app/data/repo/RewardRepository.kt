@@ -35,7 +35,7 @@ class RewardRepository(
         dao.addPointEvent(
             PointEventEntity(
                 delta = delta,
-                reason = if (firstOfDay) "log+daily" else "log",
+                reason = if (firstOfDay) RewardCatalog.POINT_REASON_LOG_DAILY else RewardCatalog.POINT_REASON_LOG,
                 epochDay = epochDay,
                 createdAt = System.currentTimeMillis(),
             ),

@@ -12,6 +12,7 @@ import com.herbarium.app.data.prefs.normalizeUserName
 import com.herbarium.app.di.AppContainer
 import com.herbarium.app.domain.BudgetPeriod
 import com.herbarium.app.domain.Category
+import com.herbarium.app.domain.defaultAccountId
 import com.herbarium.app.domain.CollectibleKind
 import com.herbarium.app.domain.RewardCatalog
 import com.herbarium.app.domain.toUi
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -168,8 +170,10 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 val text = withContext(Dispatchers.IO) {
                     resolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                 } ?: error("empty")
-                // The restore writes into the account in use when it starts.
-                val accountId = state.value.settings.lastAccountId
+                // The restore writes into the account in use when it starts: the last one
+                // used, or the first one shown when none was used yet (never a seed id).
+                val accountId = state.value.settings.lastAccountId.takeIf { it > 0L }
+                    ?: defaultAccountId(container.accountsRepository.accounts.first())
                 val result = withContext(Dispatchers.IO) {
                     container.backupRepository.importJson(text, targetAccountId = accountId)
                 }
