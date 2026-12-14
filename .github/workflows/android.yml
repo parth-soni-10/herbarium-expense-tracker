@@ -226,6 +226,10 @@ jobs:
       # emulator process dies during the wait, or if the wait passes the boot budget.
       - name: Wait for the emulator to report boot completed
         run: |
+          # This step decides its own failures. GitHub adds -e to every step, and
+          # adb returns 1 while the device is still not up, which would end the wait
+          # at the first poll with no message (run 49213144129).
+          set +e
           set -uo pipefail
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
           SERIAL="emulator-$EMULATOR_PORT"
@@ -237,8 +241,8 @@ jobs:
               tail -n 60 "$RUNNER_TEMP/emulator.log"
               exit 1
             fi
-            completed=$(adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
-            anim=$(adb -s "$SERIAL" shell getprop init.svc.bootanim 2>/dev/null | tr -d '\r')
+            completed=$(adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+            anim=$(adb -s "$SERIAL" shell getprop init.svc.bootanim 2>/dev/null | tr -d '\r' || true)
             if [ "$completed" = "1" ] && [ "$anim" = "stopped" ]; then
               break
             fi
