@@ -89,9 +89,11 @@ object CustomChallenges {
                 if (today < challenge.endEpoch) {
                     0
                 } else {
-                    val spent = inRange
-                        .filter { !it.isIncome && it.categoryId == challenge.categoryId }
-                        .sumOf { it.amountMinor }
+                    val spent = SpendRange.nonIncomeByCategory(
+                        inRange,
+                        challenge.startEpoch,
+                        challenge.endEpoch,
+                    )[challenge.categoryId] ?: 0L
                     if (spent <= challenge.targetMinor) 1 else 0
                 }
             }

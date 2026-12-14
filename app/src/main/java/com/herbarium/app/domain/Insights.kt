@@ -40,14 +40,34 @@ fun Expense.toUi(category: Category?) = ExpenseUi(
     isIncome = isIncome,
 )
 
+/**
+ * The one rule for "sum the non-income amounts in [start, endExclusive)".
+ * Every total in the app calls this, so two screens cannot differ by one day.
+ */
+object SpendRange {
+
+    fun nonIncomeTotal(expenses: List<Expense>, start: Long, endExclusive: Long): Long {
+        var total = 0L
+        for (e in expenses) if (!e.isIncome && e.epochDay in start until endExclusive) total += e.amountMinor
+        return total
+    }
+
+    fun nonIncomeByCategory(expenses: List<Expense>, start: Long, endExclusive: Long): Map<Long, Long> {
+        val totals = HashMap<Long, Long>()
+        for (e in expenses) {
+            if (!e.isIncome && e.epochDay in start until endExclusive) {
+                totals[e.categoryId] = (totals[e.categoryId] ?: 0L) + e.amountMinor
+            }
+        }
+        return totals
+    }
+}
+
 /** Pure aggregation helpers. All inputs are plain lists so this is safe off the main thread. */
 object Insights {
 
-    fun spentInRange(expenses: List<Expense>, start: Long, endExclusive: Long): Long {
-        var total = 0L
-        for (e in expenses) if (!e.isIncome && e.epochDay >= start && e.epochDay < endExclusive) total += e.amountMinor
-        return total
-    }
+    fun spentInRange(expenses: List<Expense>, start: Long, endExclusive: Long): Long =
+        SpendRange.nonIncomeTotal(expenses, start, endExclusive)
 
     fun entriesInRange(expenses: List<Expense>, start: Long, endExclusive: Long): Int {
         var count = 0
@@ -62,14 +82,8 @@ object Insights {
         endExclusive: Long,
     ): List<CategorySpend> {
         if (categories.isEmpty()) return emptyList()
-        val totals = HashMap<Long, Long>(categories.size)
-        var grand = 0L
-        for (e in expenses) {
-            if (!e.isIncome && e.epochDay in start until endExclusive) {
-                totals[e.categoryId] = (totals[e.categoryId] ?: 0L) + e.amountMinor
-                grand += e.amountMinor
-            }
-        }
+        val totals = SpendRange.nonIncomeByCategory(expenses, start, endExclusive)
+        val grand = totals.values.sum()
         if (grand == 0L) return emptyList()
         val byId = categories.associateBy { it.id }
         val out = ArrayList<CategorySpend>(totals.size)
@@ -87,12 +101,7 @@ object Insights {
         start: Long,
         endExclusive: Long,
     ): List<BudgetJar> {
-        val spent = HashMap<Long, Long>()
-        for (e in expenses) {
-            if (!e.isIncome && e.epochDay in start until endExclusive) {
-                spent[e.categoryId] = (spent[e.categoryId] ?: 0L) + e.amountMinor
-            }
-        }
+        val spent = SpendRange.nonIncomeByCategory(expenses, start, endExclusive)
         return categories.filter { it.budgetMinor > 0 }.map { c ->
             val used = spent[c.id] ?: 0L
             BudgetJar(

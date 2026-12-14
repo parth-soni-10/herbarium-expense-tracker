@@ -67,11 +67,6 @@ object Planning {
     fun safeToSpend(remainingMinor: Long, window: PeriodWindow): Long =
         if (remainingMinor <= 0L) 0L else remainingMinor / window.daysLeft
 
-    fun spentInWindow(expenses: List<Expense>, window: PeriodWindow): Long {
-        var sum = 0L
-        for (e in expenses) {
-            if (!e.isIncome && e.epochDay >= window.startEpoch && e.epochDay < window.endEpoch) sum += e.amountMinor
-        }
-        return sum
-    }
+    fun spentInWindow(expenses: List<Expense>, window: PeriodWindow): Long =
+        SpendRange.nonIncomeTotal(expenses, window.startEpoch, window.endEpoch)
 }

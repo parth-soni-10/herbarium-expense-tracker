@@ -149,12 +149,10 @@ object RewardCatalog {
         val completedDays = HashSet<Long>()
         var entries = 0
         var notes = 0
-        var spent = 0L
         for (e in weekExpenses) {
             if (e.epochDay < weekStart || e.epochDay >= end) continue
             entries++
             if (e.note.isNotBlank()) notes++
-            spent += e.amountMinor
             if (e.epochDay < today) completedDays += e.epochDay
         }
         val noSpendSoFar = if (today > weekStart) {
