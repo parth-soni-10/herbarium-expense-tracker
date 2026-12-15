@@ -9,6 +9,7 @@ import com.herbarium.app.domain.Category
 import com.herbarium.app.domain.OTHER_CATEGORY_NAME
 import com.herbarium.app.domain.RewardCatalog
 import com.herbarium.app.domain.missingDefaultDrawers
+import com.herbarium.app.domain.Payment
 import com.herbarium.app.domain.Expense
 import com.herbarium.app.domain.ExpenseSplit
 import com.herbarium.app.domain.newHomeFor
@@ -53,11 +54,11 @@ class ExpenseRepository(
         accountId: Long = 1L,
         giftCardLast4: String = "",
         isIncome: Boolean = false,
-        splits: List<ExpenseSplit> = emptyList(),
+        payment: Payment? = null,
     ): SaveResult = withContext(Dispatchers.IO) {
         if (amountMinor <= 0 || categoryId <= 0) return@withContext SaveResult(0, false)
         val now = System.currentTimeMillis()
-        val cleanSplits = splits.filter { it.amountMinor > 0 && it.accountId > 0 }
+        // A Payment is already whole: two legs that add up. Nothing to filter or repair.
         if (id == 0L) {
             val firstOfDay = db.rewardDao().logCountOn(epochDay, RewardCatalog.LOG_REASONS) == 0
             val result = db.withTransaction {
@@ -68,14 +69,14 @@ class ExpenseRepository(
                         note = note.trim(),
                         epochDay = epochDay,
                         createdAt = now,
-                        accountId = (cleanSplits.firstOrNull()?.accountId ?: accountId).coerceAtLeast(1L),
+                        accountId = (payment?.firstLeg?.accountId ?: accountId).coerceAtLeast(1L),
                         giftCardLast4 = giftCardLast4.take(4),
                         isIncome = isIncome,
                     ),
                 )
-                if (cleanSplits.isNotEmpty()) {
+                if (payment != null) {
                     db.splitDao().insertAll(
-                        cleanSplits.map {
+                        payment.legs.map {
                             ExpenseSplitEntity(
                                 expenseId = newId,
                                 accountId = it.accountId,
@@ -98,15 +99,15 @@ class ExpenseRepository(
                         categoryId = categoryId,
                         note = note.trim(),
                         epochDay = epochDay,
-                        accountId = (cleanSplits.firstOrNull()?.accountId ?: accountId).coerceAtLeast(1L),
+                        accountId = (payment?.firstLeg?.accountId ?: accountId).coerceAtLeast(1L),
                         giftCardLast4 = giftCardLast4.take(4),
                         isIncome = isIncome,
                     ),
                 )
                 db.splitDao().deleteByExpense(id)
-                if (cleanSplits.isNotEmpty()) {
+                if (payment != null) {
                     db.splitDao().insertAll(
-                        cleanSplits.map {
+                        payment.legs.map {
                             ExpenseSplitEntity(
                                 expenseId = id,
                                 accountId = it.accountId,

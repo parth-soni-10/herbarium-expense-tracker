@@ -11,7 +11,8 @@ import com.herbarium.app.data.db.CustomChallengeEntity
 import com.herbarium.app.data.db.HerbariumDatabase
 import com.herbarium.app.data.db.NotificationEntity
 import com.herbarium.app.data.db.PointEventEntity
-import com.herbarium.app.domain.ExpenseSplit
+import com.herbarium.app.domain.Payment
+import com.herbarium.app.domain.PaymentLeg
 import com.herbarium.app.domain.Frequency
 import com.herbarium.app.domain.RewardCatalog
 import com.herbarium.app.domain.Recurring
@@ -82,10 +83,13 @@ class RepositoryFlowTest {
                 note = "shared lunch",
                 epochDay = 20_000,
                 accountId = 1,
-                splits = listOf(
-                    ExpenseSplit(expenseId = 0, accountId = 1, amountMinor = 600),
-                    ExpenseSplit(expenseId = 0, accountId = 2, amountMinor = 400),
-                ),
+                payment = Payment.of(
+                    totalMinor = 1_000,
+                    legs = listOf(
+                        PaymentLeg(accountId = 1, amountMinor = 600),
+                        PaymentLeg(accountId = 2, amountMinor = 400),
+                    ),
+                )!!,
             )
             assertTrue(saved.isNew)
             assertEquals(2, expenses.splitsFor(saved.id).size)
