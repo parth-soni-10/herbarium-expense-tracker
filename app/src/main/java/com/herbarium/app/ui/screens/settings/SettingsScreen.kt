@@ -92,6 +92,7 @@ fun SettingsScreen(
 ) {
     val vm: SettingsViewModel = viewModel(factory = settingsViewModelFactory(container))
     val state by vm.state.collectAsStateWithLifecycle()
+    val readFailed by container.settingsRepository.readFailed.collectAsStateWithLifecycle()
     val updateState by container.updateRepository.state.collectAsStateWithLifecycle()
     val settings = state.settings
     val toaster = LocalToaster.current
@@ -182,6 +183,26 @@ fun SettingsScreen(
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 122.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (readFailed) {
+                // A failed read keeps the last good settings, so say so instead of
+                // showing an empty ledger of preferences.
+                item(key = "settings_read_error") {
+                    HerbCard(contentPadding = 14.dp) {
+                        Text(
+                            "Your settings could not be read",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.foreground,
+                        )
+                        Text(
+                            "The app is using the last copy it had, so your PIN and currency are unchanged. Open the app again to try another read.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.mutedForeground,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+            }
+
             item(key = "you") {
                 SettingsSection(title = "You") {
                     SettingsActionRow(
