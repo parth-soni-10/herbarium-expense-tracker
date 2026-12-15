@@ -1,31 +1,7 @@
 package com.herbarium.app.domain
 
-import com.herbarium.app.data.db.CategoryEntity
-import com.herbarium.app.data.db.ExpenseEntity
 import com.herbarium.app.util.Dates
 import kotlin.math.max
-
-fun CategoryEntity.toDomain() = Category(
-    id = id,
-    name = name,
-    emoji = emoji,
-    paletteIndex = paletteIndex,
-    budgetMinor = budgetMinor,
-    sortOrder = sortOrder,
-    isCustom = isCustom,
-)
-
-fun ExpenseEntity.toDomain() = Expense(
-    id = id,
-    amountMinor = amountMinor,
-    categoryId = categoryId,
-    note = note,
-    epochDay = epochDay,
-    createdAt = createdAt,
-    accountId = accountId,
-    giftCardLast4 = giftCardLast4,
-    isIncome = isIncome,
-)
 
 fun Expense.toUi(category: Category?) = ExpenseUi(
     id = id,

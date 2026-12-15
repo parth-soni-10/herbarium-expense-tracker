@@ -10,7 +10,7 @@ import com.herbarium.app.domain.AccountMath
 import com.herbarium.app.domain.AccountMove
 import com.herbarium.app.domain.ExpenseSplit
 import com.herbarium.app.domain.MoveKind
-import com.herbarium.app.domain.toDomain
+import com.herbarium.app.data.db.toDomain
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn

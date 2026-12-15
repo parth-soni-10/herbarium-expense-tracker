@@ -1,4 +1,4 @@
-package com.herbarium.app.domain
+package com.herbarium.app.data.db
 
 /** One of the eight drawers that every fresh ledger starts with. */
 data class DefaultDrawer(

@@ -2,17 +2,9 @@ package com.herbarium.app.data.update
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageInfo
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.datastore.preferences.core.MutablePreferences
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
-import androidx.datastore.preferences.core.longPreferencesKey
-import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import com.herbarium.app.BuildConfig
 import com.herbarium.app.data.db.NotificationDao
 import com.herbarium.app.data.db.NotificationEntity
@@ -23,17 +15,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
-import java.security.MessageDigest
 
 /**
  * Owns the GitHub update check, the seven-day deadline and the download/install flow.
@@ -277,9 +263,11 @@ class UpdateRepository(
         }
 
         val downloaded = try {
-            if (!apk.isFile || apk.length() != release.apkSize || !apkMatches(apk, release)) {
+            if (!apk.isFile || apk.length() != release.apkSize || !ApkSigning.matches(context, apk, release)) {
                 apk.delete()
-                download(release, apk)
+                downloadRelease(release, apk) { value ->
+                    _state.update { if (it.downloading) it.copy(progress = value) else it }
+                }
             }
             apk
         } catch (error: Throwable) {
@@ -296,7 +284,7 @@ class UpdateRepository(
             return
         }
 
-        if (!apkMatches(downloaded, release)) {
+        if (!ApkSigning.matches(context, downloaded, release)) {
             downloaded.delete()
             _state.update {
                 it.copy(
@@ -334,64 +322,6 @@ class UpdateRepository(
         }
     }
 
-    private suspend fun download(release: ReleaseInfo, target: File) = withContext(Dispatchers.IO) {
-        val dir = target.parentFile ?: throw UpdateFailure("The download folder is missing.")
-        if (!dir.isDirectory && !dir.mkdirs()) {
-            throw UpdateFailure("Herbarium could not make room for the download.")
-        }
-        val part = File(dir, target.name + ".part")
-        part.delete()
-
-        val connection = (URL(release.apkUrl).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 10_000
-            readTimeout = 30_000
-            requestMethod = "GET"
-            instanceFollowRedirects = true
-            setRequestProperty("Accept", "application/octet-stream")
-            setRequestProperty("User-Agent", "Herbarium-Android")
-        }
-        try {
-            val code = connection.responseCode
-            if (code !in 200..299) throw UpdateFailure("GitHub answered $code.")
-            val total = connection.contentLengthLong.takeIf { it > 0L } ?: release.apkSize
-            if (total > UpdatePolicy.MAX_APK_BYTES) {
-                throw UpdateFailure("The update file looks too large.")
-            }
-            connection.inputStream.use { input ->
-                part.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    var read = 0L
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        output.write(buffer, 0, count)
-                        read += count
-                        if (read > UpdatePolicy.MAX_APK_BYTES) {
-                            throw UpdateFailure("The update file looks too large.")
-                        }
-                        if (total > 0L) {
-                            val progress = (read.toFloat() / total).coerceIn(0f, 0.99f)
-                            _state.update {
-                                if (it.downloading) it.copy(progress = progress) else it
-                            }
-                        }
-                    }
-                    if (total > 0L && read != total) {
-                        throw UpdateFailure("The download stopped early. Try again.")
-                    }
-                }
-            }
-        } finally {
-            connection.disconnect()
-        }
-
-        if (!part.renameTo(target)) {
-            part.copyTo(target, overwrite = true)
-            part.delete()
-        }
-        _state.update { it.copy(progress = 1f) }
-    }
-
     private suspend fun cleanupOldDownloads() = withContext(Dispatchers.IO) {
         val installedAt = installedAt()
         val now = System.currentTimeMillis()
@@ -408,122 +338,4 @@ class UpdateRepository(
 
     private fun downloadDir(): File = File(context.cacheDir, "updates")
 
-    private fun apkMatches(apk: File, release: ReleaseInfo): Boolean = runCatching {
-        val archive = context.packageManager
-            .getPackageArchiveInfo(apk.absolutePath, signatureFlags)
-            ?: return@runCatching false
-        if (archive.packageName != context.packageName) return@runCatching false
-        val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            archive.longVersionCode
-        } else {
-            @Suppress("DEPRECATION")
-            archive.versionCode.toLong()
-        }
-        if (versionCode != release.versionCode) return@runCatching false
-        val remote = archive.signatureDigests()
-        val local = context.packageManager
-            .getPackageInfo(context.packageName, signatureFlags)
-            .signatureDigests()
-        remote.isNotEmpty() && remote == local
-    }.getOrDefault(false)
-
-    private val signatureFlags: Int
-        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            PackageManager.GET_SIGNING_CERTIFICATES
-        } else {
-            @Suppress("DEPRECATION")
-            PackageManager.GET_SIGNATURES
-        }
-
-    @Suppress("DEPRECATION")
-    private fun PackageInfo.signatureDigests(): Set<String> {
-        val certificates = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val info = signingInfo ?: return emptySet()
-            val signers = if (info.apkContentsSigners.isNotEmpty()) {
-                info.apkContentsSigners
-            } else {
-                info.signingCertificateHistory
-            }
-            signers.map { it.toByteArray() }
-        } else {
-            signatures?.map { it.toByteArray() }.orEmpty()
-        }
-        return certificates.mapTo(HashSet()) { bytes ->
-            MessageDigest.getInstance("SHA-256").digest(bytes)
-                .joinToString("") { byte -> "%02x".format(byte) }
-        }
-    }
-
-    private fun friendlyDownloadError(error: Throwable): String =
-        if (error is UpdateFailure) {
-            error.message ?: "The download did not finish. Try again."
-        } else {
-            "Could not download the update. Check the connection and try again."
-        }
-
-    private class UpdateFailure(message: String) : IOException(message)
-}
-
-private val Context.updateDataStore by preferencesDataStore(name = "herbarium_update")
-
-private class UpdatePrefs(context: Context) {
-
-    private val store = context.applicationContext.updateDataStore
-
-    data class Snapshot(
-        val release: ReleaseInfo?,
-        val firstSeenAt: Long,
-        val notifiedKey: String?,
-        val lastCheckedAt: Long,
-        val lastError: String,
-    )
-
-    suspend fun read(): Snapshot {
-        val values = store.data
-            .catch { error ->
-                if (error is IOException) emit(emptyPreferences()) else throw error
-            }
-            .first()
-        return Snapshot(
-            release = ReleaseInfo.fromJson(values[Keys.release]),
-            firstSeenAt = values[Keys.firstSeen] ?: 0L,
-            notifiedKey = values[Keys.notified],
-            lastCheckedAt = values[Keys.lastCheck] ?: 0L,
-            lastError = values[Keys.lastError].orEmpty(),
-        )
-    }
-
-    suspend fun saveRelease(release: ReleaseInfo, firstSeenAt: Long, checkedAt: Long) = edit { values ->
-        values[Keys.release] = release.toJson()
-        values[Keys.firstSeen] = firstSeenAt
-        values[Keys.lastCheck] = checkedAt
-        values.remove(Keys.lastError)
-    }
-
-    /** Keeps the failure so a restart still shows it instead of claiming the build is current. */
-    suspend fun saveLastCheck(at: Long, error: String) = edit { values ->
-        values[Keys.lastCheck] = at
-        values[Keys.lastError] = error
-    }
-
-    suspend fun markNotified(key: String) = edit { values -> values[Keys.notified] = key }
-
-    /** No newer build: forget any stored release and keep the time of this good check. */
-    suspend fun clearRelease(checkedAt: Long? = null) = edit { values ->
-        values.remove(Keys.release)
-        values.remove(Keys.firstSeen)
-        values.remove(Keys.notified)
-        values.remove(Keys.lastError)
-        if (checkedAt != null) values[Keys.lastCheck] = checkedAt
-    }
-
-    private suspend fun edit(block: (MutablePreferences) -> Unit) = store.edit(block)
-
-    private object Keys {
-        val release = stringPreferencesKey("release_json")
-        val firstSeen = longPreferencesKey("first_seen_at")
-        val notified = stringPreferencesKey("notified_key")
-        val lastCheck = longPreferencesKey("last_checked_at")
-        val lastError = stringPreferencesKey("last_check_error")
-    }
 }

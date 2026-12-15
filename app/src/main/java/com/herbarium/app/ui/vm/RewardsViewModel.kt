@@ -14,7 +14,7 @@ import com.herbarium.app.domain.CustomChallenges
 import com.herbarium.app.domain.Insights
 import com.herbarium.app.domain.RewardCatalog
 import com.herbarium.app.domain.TrackerSnapshot
-import com.herbarium.app.domain.toDomain
+import com.herbarium.app.data.db.toDomain
 import com.herbarium.app.util.Dates
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withTimeoutOrNull

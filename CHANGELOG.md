@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.4.8
+
+- **A split payment has one shape.** A split could be written with one leg, or with legs that
+  did not add up to the entry total. A `Payment` now holds exactly two legs on two different
+  accounts, and its factory refuses anything else, so a half payment cannot be built. The rows
+  saved are the same two `expense_splits` rows as before.
+- **A failed settings read keeps your settings.** The read fell back to empty preferences, so a
+  corrupt file dropped the PIN and put the currency back to INR. The last good settings are kept,
+  a PIN is remembered as soon as it is written, and the Settings page says the read failed.
+- **A row on a missing account is reported.** An entry, a split leg or a transfer that points at
+  an account this ledger does not have was added to no balance without a word. The Money page now
+  names those rows, and every other number is unchanged.
+- **One place describes a stored column.** Both migrations build their `CREATE TABLE`,
+  `ALTER TABLE ADD COLUMN` and `CREATE INDEX` from one description of the columns, instead of
+  repeating the names by hand. The JSON backup and the CSV file keep their own names, which
+  differ from the column names and were left alone.
+- **The shared types moved up.** `domain` no longer imports `data.db` and `data.db` no longer
+  imports `domain`, so the two packages stop depending on each other.
+- **Smaller files.** `UpdateRepository` moved its download, its signature check and its stored
+  preferences out, and the Settings, Money, Rewards and Home screens each moved their cards and
+  dialogs into their own file. Code moved; behaviour did not.
+- Tests: `PaymentTest`, `SettingsReadTest`, `AccountMathTest` and `ColumnsTest` are new, and the
+  device tests still pass after every split. 90 unit tests and 17 device tests in total.
+
 ## 1.4.7
 
 - **A write that did nothing says so.** A file picker can return a place that opens no

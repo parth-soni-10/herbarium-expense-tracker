@@ -6,7 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.herbarium.app.di.AppContainer
 import com.herbarium.app.domain.Account
 import com.herbarium.app.domain.Category
-import com.herbarium.app.domain.ExpenseSplit
+import com.herbarium.app.domain.Payment
 import com.herbarium.app.util.Currency
 import com.herbarium.app.util.Dates
 import com.herbarium.app.util.Money
@@ -174,24 +174,22 @@ class AddViewModel(private val container: AppContainer) : ViewModel() {
             return
         }
         val splitMinor = Money.parseToMinor(current.splitAmountText) ?: 0L
-        val splitAccount = current.accounts.firstOrNull { it.id == current.splitAccountId }
         val useSplit = current.splitEnabled && !current.isIncome
-        if (useSplit && (
-                splitAccount == null ||
-                    splitAccount.id == current.selectedAccountId ||
-                    splitMinor <= 0L ||
-                    splitMinor >= minor
-                )
-        ) {
+        // One shape for a split payment: two legs on two live accounts, adding up to the total.
+        val payment = if (useSplit) {
+            Payment.of(
+                totalMinor = minor,
+                firstAccountId = current.selectedAccountId,
+                secondAccountId = current.splitAccountId,
+                secondMinor = splitMinor,
+            )?.takeIf { split -> current.accounts.any { it.id == split.secondLeg.accountId } }
+        } else {
+            null
+        }
+        if (useSplit && payment == null) {
             viewModelScope.launch { _events.emit(AddEvent.Invalid) }
             return
         }
-        val splits = if (useSplit) {
-            listOf(
-                ExpenseSplit(expenseId = 0L, accountId = current.selectedAccountId, amountMinor = minor - splitMinor),
-                ExpenseSplit(expenseId = 0L, accountId = splitAccount!!.id, amountMinor = splitMinor),
-            )
-        } else emptyList()
         _state.update { it.copy(saving = true) }
         viewModelScope.launch {
             val account = current.accounts.firstOrNull { it.id == current.selectedAccountId }
@@ -204,7 +202,7 @@ class AddViewModel(private val container: AppContainer) : ViewModel() {
                 accountId = current.selectedAccountId,
                 giftCardLast4 = account?.last4 ?: "",
                 isIncome = current.isIncome,
-                splits = splits,
+                payment = payment,
             )
             container.settingsRepository.setLastAccount(current.selectedAccountId)
             container.settingsRepository.setLastCategory(current.selectedCategoryId)
