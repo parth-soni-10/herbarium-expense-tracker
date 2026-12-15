@@ -7,6 +7,7 @@ import com.herbarium.app.di.AppContainer
 import com.herbarium.app.domain.Account
 import com.herbarium.app.domain.AccountBalance
 import com.herbarium.app.domain.AccountMath
+import com.herbarium.app.domain.MissingAccountRef
 import com.herbarium.app.domain.MoveKind
 import com.herbarium.app.util.Currency
 import com.herbarium.app.util.Dates
@@ -38,6 +39,8 @@ data class AccountsUiState(
     val balances: List<AccountBalance> = emptyList(),
     val totalMinor: Long = 0,
     val moves: List<AccountMoveRow> = emptyList(),
+    /** Rows that point at an account this ledger does not have. */
+    val missingAccounts: List<MissingAccountRef> = emptyList(),
     val loading: Boolean = true,
 ) {
     val bankBalances: List<AccountBalance> get() = balances.filter { !it.account.isGiftCard }
@@ -69,6 +72,7 @@ class AccountsViewModel(private val container: AppContainer) : ViewModel() {
             balances = balances,
             // Archived accounts are hidden from the list, so their money must not show in the total.
             totalMinor = AccountMath.total(balances.filter { !it.account.isArchived }),
+            missingAccounts = AccountMath.missingAccountRefs(accounts, expenses, moves, splits),
             moves = moves.take(12).map { move ->
                 AccountMoveRow(
                     id = move.id,

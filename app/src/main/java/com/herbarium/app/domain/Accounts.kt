@@ -151,6 +151,19 @@ private fun addYearClamped(epochDay: Long, preferredDay: Int): Long {
     return Dates.daysFromCivil(year, month, preferredDay.coerceIn(1, max(1, daysInMonth)))
 }
 
+/** The two kinds of row that can point at an account. */
+enum class RefRow { ENTRY, MOVE }
+
+/** A stored row that points at an account this ledger does not have. */
+@Immutable
+data class MissingAccountRef(
+    val row: RefRow,
+    val rowId: Long,
+    val accountId: Long,
+    val epochDay: Long,
+    val amountMinor: Long,
+)
+
 object AccountMath {
 
     /**
@@ -237,6 +250,53 @@ object AccountMath {
     }
 
     fun total(balances: List<AccountBalance>): Long = balances.sumOf { it.balanceMinor }
+
+    /**
+     * The rows that point at an account that is gone. Such a row cannot enter any
+     * balance, so it is reported by row instead of being dropped in silence. The
+     * rest of the total is untouched.
+     */
+    fun missingAccountRefs(
+        accounts: List<Account>,
+        expenses: List<Expense>,
+        moves: List<AccountMove>,
+        splits: List<ExpenseSplit> = emptyList(),
+    ): List<MissingAccountRef> {
+        val known = accounts.mapTo(HashSet()) { it.id }
+        val splitsByExpense = splits.groupBy { it.expenseId }
+        val out = ArrayList<MissingAccountRef>()
+        for (expense in expenses) {
+            val legs = splitsByExpense[expense.id].orEmpty()
+            if (legs.isEmpty()) {
+                if (expense.accountId !in known) {
+                    out += MissingAccountRef(
+                        RefRow.ENTRY, expense.id, expense.accountId, expense.epochDay, expense.amountMinor,
+                    )
+                }
+            } else {
+                for (leg in legs) {
+                    if (leg.accountId !in known) {
+                        out += MissingAccountRef(
+                            RefRow.ENTRY, expense.id, leg.accountId, expense.epochDay, leg.amountMinor,
+                        )
+                    }
+                }
+            }
+        }
+        for (move in moves) {
+            if (move.fromAccountId > 0L && move.fromAccountId !in known) {
+                out += MissingAccountRef(
+                    RefRow.MOVE, move.id, move.fromAccountId, move.epochDay, move.amountMinor,
+                )
+            }
+            if (move.toAccountId > 0L && move.toAccountId !in known) {
+                out += MissingAccountRef(
+                    RefRow.MOVE, move.id, move.toAccountId, move.epochDay, move.amountMinor,
+                )
+            }
+        }
+        return out.sortedWith(compareBy({ it.epochDay }, { it.rowId }))
+    }
 
     /** The active four digits for a gift-card account, or "". */
     fun giftCardLabel(balance: AccountBalance): String =

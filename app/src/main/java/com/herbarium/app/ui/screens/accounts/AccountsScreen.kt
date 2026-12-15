@@ -40,6 +40,7 @@ import com.herbarium.app.di.AppContainer
 import com.herbarium.app.domain.Account
 import com.herbarium.app.domain.AccountBalance
 import com.herbarium.app.domain.AccountKind
+import com.herbarium.app.domain.RefRow
 import com.herbarium.app.ui.common.EmptyBlock
 import com.herbarium.app.ui.common.HerbTopBar
 import com.herbarium.app.ui.common.SectionTitle
@@ -136,6 +137,35 @@ fun AccountsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.mutedForeground,
                         )
+                    }
+                }
+            }
+
+            if (state.missingAccounts.isNotEmpty()) {
+                // A row on a gone account cannot be in any balance. Name it instead of
+                // letting the total be silently short.
+                item(key = "missing_accounts") {
+                    HerbCard(contentPadding = 14.dp) {
+                        Text(
+                            "Some rows point at a gone account",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.foreground,
+                        )
+                        Text(
+                            "They are not in any balance, and every other number is unchanged.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.mutedForeground,
+                            modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
+                        )
+                        state.missingAccounts.take(6).forEach { ref ->
+                            Text(
+                                (if (ref.row == RefRow.MOVE) "Move" else "Entry") +
+                                    " #${ref.rowId} on ${Dates.friendlyDay(ref.epochDay)} " +
+                                    "uses account #${ref.accountId}.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.mutedForeground,
+                            )
+                        }
                     }
                 }
             }
