@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.herbarium.app.data.prefs.UserSettings
 import com.herbarium.app.di.AppContainer
 import com.herbarium.app.domain.BudgetJar
+import com.herbarium.app.domain.BudgetPeriod
 import com.herbarium.app.domain.Category
 import com.herbarium.app.domain.CategorySpend
 import com.herbarium.app.domain.DayBar
@@ -47,6 +48,7 @@ data class HomeUiState(
     val todayHasEntry: Boolean = false,
     val safeToSpendMinor: Long = 0L,
     val periodLabel: String = "",
+    val budgetPeriod: BudgetPeriod = BudgetPeriod.MONTHLY,
     val periodBudgetMinor: Long = 0L,
     val periodSpentMinor: Long = 0L,
     val unreadNotifications: Int = 0,
@@ -76,7 +78,14 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     ): HomeUiState {
         val today = Dates.todayEpochDay()
         val window = Planning.window(today, settings.budgetPeriod, settings.paydayDay)
-        val periodBudget = Planning.scaledBudget(categories.sumOf { it.budgetMinor }, window)
+        val monthBudget = categories.sumOf { it.budgetMinor }
+        // Monthly is the calendar month, so its budget is not scaled. Paced modes still
+        // scale the monthly budget to pace safe-to-spend across their window.
+        val periodBudget = if (settings.budgetPeriod == BudgetPeriod.MONTHLY) {
+            monthBudget
+        } else {
+            Planning.scaledBudget(monthBudget, window)
+        }
         val periodSpent = Planning.spentInWindow(expenses, window)
         val month = Insights.monthStats(expenses, categories, today)
         val spends = Insights.byCategory(expenses, categories, Dates.monthStart(today), Dates.monthEndExclusive(today))
@@ -124,6 +133,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             todayHasEntry = todayHasEntry,
             safeToSpendMinor = Planning.safeToSpend(periodBudget - periodSpent, window),
             periodLabel = window.label,
+            budgetPeriod = settings.budgetPeriod,
             periodBudgetMinor = periodBudget,
             periodSpentMinor = periodSpent,
             unreadNotifications = unread,
