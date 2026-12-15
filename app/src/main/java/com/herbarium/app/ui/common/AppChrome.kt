@@ -178,6 +178,7 @@ fun HerbTopBar(
     title: String,
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
+    narrowBase: Dp = 330.dp,
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     BoxWithConstraints(
@@ -185,7 +186,7 @@ fun HerbTopBar(
             .fillMaxWidth()
             .statusBarsPadding(),
     ) {
-        val narrow = isTightWidth(maxWidth)
+        val narrow = isTightWidth(maxWidth, base = narrowBase)
         val back: @Composable () -> Unit = {
             if (onBack != null) {
                 RoundIconButton(

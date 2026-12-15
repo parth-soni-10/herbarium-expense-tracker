@@ -91,6 +91,8 @@ fun AccountsScreen(
             title = "Money & gift cards",
             subtitle = "AIB, cards, cash and every loaded gift card",
             onBack = onBack,
+            // Two actions squeeze the heading at phone widths, so they sit under it.
+            narrowBase = 480.dp,
             actions = {
                 HerbButton(
                     text = "New",
