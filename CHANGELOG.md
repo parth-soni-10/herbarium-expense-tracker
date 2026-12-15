@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.5.0
+
+- **Home and the Medicine jars page show the same budget.** Home scaled the drawer budget
+  total to the window length, so Home and the budget page showed two different numbers for
+  the same budget. Home now shows the real drawer budget total and uses the same money format
+  as the budget page. The daily pacing still uses the window maths for safe-to-spend.
+- **Monthly says it is a calendar month.** Home no longer says "A paced window, not a
+  calendar month" in Monthly mode. That sentence now belongs only to the paced modes.
+- Tests: two device tests check that Home and the Medicine jars page show the same budget
+  total and that Monthly does not show the paced sentence. 90 unit tests and 20 device tests
+  in total.
+
 ## 1.4.9
 
 - **The Money heading keeps its full text.** At a phone width the two top-bar actions

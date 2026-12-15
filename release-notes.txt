@@ -1,1 +1,1 @@
-The Money screen keeps its full title and subtitle on a phone. Its actions now sit under the heading.
+Home shows the same budget total as the Medicine jars page, in the same format. Monthly now says "A calendar month".

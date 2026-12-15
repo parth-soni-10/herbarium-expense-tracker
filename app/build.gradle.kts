@@ -24,8 +24,8 @@ android {
         targetSdk = 36
         // CI republishes stable-latest on a push to main only when app files change;
         // a push that touches only docs or CI leaves the release alone.
-        versionCode = 15
-        versionName = "1.4.9"
+        versionCode = 16
+        versionName = "1.5.0"
         // Preview builds skip update checks; CI publishes them from the develop branch.
         buildConfigField("boolean", "PREVIEW", "false")
         // Optional free suggestion form (Google Forms). Empty means the GitHub issue page.

@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.herbarium.app.di.AppContainer
+import com.herbarium.app.domain.BudgetPeriod
 import com.herbarium.app.domain.ExpenseUi
 import com.herbarium.app.domain.MascotMood
 import com.herbarium.app.ui.art.HerbGarden
@@ -191,8 +192,9 @@ internal fun QuickLogCard(
 internal fun BudgetHero(state: HomeUiState, onClick: () -> Unit) {
     val colors = herb
     val stats = state.month
-    val budgetMinor = if (state.periodBudgetMinor > 0) state.periodBudgetMinor else stats.budgetMinor
-    val spentMinor = if (state.periodBudgetMinor > 0) state.periodSpentMinor else stats.spentMinor
+    // The budget hero always shows the real drawer budget total, not a window-scaled value.
+    val budgetMinor = stats.budgetMinor
+    val spentMinor = if (state.budgetPeriod == BudgetPeriod.MONTHLY) stats.spentMinor else state.periodSpentMinor
     val remainingMinor = (budgetMinor - spentMinor).coerceAtLeast(0)
     val fraction = if (budgetMinor > 0) {
         (spentMinor.toFloat() / budgetMinor).coerceIn(0f, 1f)
@@ -216,7 +218,7 @@ internal fun BudgetHero(state: HomeUiState, onClick: () -> Unit) {
                     )
                     Text(
                         text = if (budgetMinor > 0) {
-                            " / ${Money.formatShort(budgetMinor, state.settings.currency)}"
+                            " / ${Money.format(budgetMinor, state.settings.currency)}"
                         } else {
                             " · no budget yet"
                         },
@@ -228,7 +230,9 @@ internal fun BudgetHero(state: HomeUiState, onClick: () -> Unit) {
                 Text(
                     text = if (overspent) {
                         "A little over, and that is okay. The jars can be refilled gently."
-                    } else if (state.periodBudgetMinor > 0) {
+                    } else if (state.budgetPeriod == BudgetPeriod.MONTHLY) {
+                        "A calendar month"
+                    } else if (budgetMinor > 0) {
                         "A paced window, not a calendar month"
                     } else if (stats.daysLeft > 0) {
                         "${stats.daysLeft} days left in the ledger"
