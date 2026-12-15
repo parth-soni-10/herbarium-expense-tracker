@@ -1,3 +1,1 @@
-A split entry cannot be saved with one leg, or with parts that do not add up to the total.
-A settings file that cannot be read keeps your PIN and your currency, and says so in Settings.
-An entry or a transfer on a missing account is named on the Money page, and the rest of the total is unchanged.
+The Money screen keeps its full title and subtitle on a phone. Its actions now sit under the heading.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.9
+
+- **The Money heading keeps its full text.** At a phone width the two top-bar actions
+  squeezed the title and subtitle, so they were cut off. The actions now sit under the
+  heading on narrow screens. A device test checks that the layout.
+
 ## 1.4.8
 
 - **A split payment has one shape.** A split could be written with one leg, or with legs that
