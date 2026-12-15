@@ -20,7 +20,7 @@ class CsvImporter {
 
     fun parse(text: String): List<CsvEntry> {
         val rows = records(text.removePrefix("\uFEFF"))
-        if (rows.isEmpty()) return emptyList()
+        require(rows.isNotEmpty()) { "This is not a Herbarium CSV file." }
         val header = rows.first().map { it.trim().removePrefix("\uFEFF").lowercase() }
         val dateAt = header.indexOf("date")
         val categoryAt = header.indexOf("category")
