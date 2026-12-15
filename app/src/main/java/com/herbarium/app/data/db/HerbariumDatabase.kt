@@ -56,54 +56,21 @@ abstract class HerbariumDatabase : RoomDatabase() {
  */
 internal val MIGRATION_1_2 = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
-        db.execSQL("ALTER TABLE expenses ADD COLUMN accountId INTEGER NOT NULL DEFAULT 1")
-        db.execSQL("ALTER TABLE expenses ADD COLUMN giftCardLast4 TEXT NOT NULL DEFAULT ''")
-        db.execSQL(
-            """
-            CREATE TABLE IF NOT EXISTS accounts (
-                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                name TEXT NOT NULL,
-                kind TEXT NOT NULL,
-                openingBalanceMinor INTEGER NOT NULL,
-                last4 TEXT NOT NULL,
-                sortOrder INTEGER NOT NULL
-            )
-            """.trimIndent(),
-        )
-        db.execSQL(
-            """
-            CREATE TABLE IF NOT EXISTS account_moves (
-                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                kind TEXT NOT NULL,
-                fromAccountId INTEGER NOT NULL,
-                toAccountId INTEGER NOT NULL,
-                amountMinor INTEGER NOT NULL,
-                note TEXT NOT NULL,
-                epochDay INTEGER NOT NULL,
-                createdAt INTEGER NOT NULL
-            )
-            """.trimIndent(),
-        )
-        db.execSQL("CREATE INDEX IF NOT EXISTS index_account_moves_epochDay ON account_moves (epochDay)")
-        db.execSQL(
-            """
-            CREATE TABLE IF NOT EXISTS recurring_payments (
-                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                title TEXT NOT NULL,
-                amountMinor INTEGER NOT NULL,
-                categoryId INTEGER NOT NULL,
-                accountId INTEGER NOT NULL,
-                frequency TEXT NOT NULL,
-                dayOfMonth INTEGER NOT NULL,
-                nextEpochDay INTEGER NOT NULL,
-                note TEXT NOT NULL,
-                isActive INTEGER NOT NULL,
-                createdAt INTEGER NOT NULL
-            )
-            """.trimIndent(),
-        )
-        db.execSQL("CREATE INDEX IF NOT EXISTS index_recurring_payments_nextEpochDay ON recurring_payments (nextEpochDay)")
-        db.execSQL("CREATE INDEX IF NOT EXISTS index_expenses_accountId ON expenses (accountId)")
+        for (column in Columns.expenses.addedAt(2)) {
+            db.execSQL(Columns.addColumnSql(Columns.expenses, column))
+        }
+        db.execSQL(Columns.createTableSql(Columns.accounts, 2))
+        db.execSQL(Columns.createTableSql(Columns.accountMoves, 2))
+        for (index in Columns.accountMoves.indicesAt(2)) {
+            db.execSQL(Columns.createIndexSql(Columns.accountMoves, index))
+        }
+        db.execSQL(Columns.createTableSql(Columns.recurringPayments, 2))
+        for (index in Columns.recurringPayments.indicesAt(2)) {
+            db.execSQL(Columns.createIndexSql(Columns.recurringPayments, index))
+        }
+        for (index in Columns.expenses.indicesAt(2)) {
+            db.execSQL(Columns.createIndexSql(Columns.expenses, index))
+        }
         db.execSQL(accountSeedSql(includeCustomization = false))
     }
 }
@@ -114,11 +81,15 @@ internal val MIGRATION_1_2 = object : Migration(1, 2) {
  */
 internal val MIGRATION_2_3 = object : Migration(2, 3) {
     override fun migrate(db: SupportSQLiteDatabase) {
-        db.execSQL("ALTER TABLE accounts ADD COLUMN emoji TEXT NOT NULL DEFAULT '🏦'")
-        db.execSQL("ALTER TABLE accounts ADD COLUMN paletteIndex INTEGER NOT NULL DEFAULT 0")
-        db.execSQL("ALTER TABLE accounts ADD COLUMN isArchived INTEGER NOT NULL DEFAULT 0")
-        db.execSQL("ALTER TABLE expenses ADD COLUMN isIncome INTEGER NOT NULL DEFAULT 0")
-        db.execSQL("ALTER TABLE recurring_payments ADD COLUMN isIncome INTEGER NOT NULL DEFAULT 0")
+        for (column in Columns.accounts.addedAt(3)) {
+            db.execSQL(Columns.addColumnSql(Columns.accounts, column))
+        }
+        for (column in Columns.expenses.addedAt(3)) {
+            db.execSQL(Columns.addColumnSql(Columns.expenses, column))
+        }
+        for (column in Columns.recurringPayments.addedAt(3)) {
+            db.execSQL(Columns.addColumnSql(Columns.recurringPayments, column))
+        }
         db.execSQL(
             """
             UPDATE accounts SET emoji = CASE kind
@@ -141,60 +112,16 @@ internal val MIGRATION_2_3 = object : Migration(2, 3) {
             WHERE id BETWEEN 1 AND 7 AND paletteIndex = 0
             """.trimIndent(),
         )
-        db.execSQL(
-            """
-            CREATE TABLE IF NOT EXISTS expense_splits (
-                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                expenseId INTEGER NOT NULL,
-                accountId INTEGER NOT NULL,
-                amountMinor INTEGER NOT NULL
-            )
-            """.trimIndent(),
-        )
-        db.execSQL("CREATE INDEX IF NOT EXISTS index_expense_splits_expenseId ON expense_splits (expenseId)")
-        db.execSQL("CREATE INDEX IF NOT EXISTS index_expense_splits_accountId ON expense_splits (accountId)")
-        db.execSQL(
-            """
-            CREATE TABLE IF NOT EXISTS undo_actions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                kind TEXT NOT NULL,
-                label TEXT NOT NULL,
-                payload TEXT NOT NULL,
-                createdAt INTEGER NOT NULL
-            )
-            """.trimIndent(),
-        )
-        db.execSQL(
-            """
-            CREATE TABLE IF NOT EXISTS notifications (
-                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                title TEXT NOT NULL,
-                body TEXT NOT NULL,
-                kind TEXT NOT NULL,
-                createdAt INTEGER NOT NULL,
-                readAt INTEGER NOT NULL
-            )
-            """.trimIndent(),
-        )
-        db.execSQL("CREATE INDEX IF NOT EXISTS index_notifications_createdAt ON notifications (createdAt)")
-        db.execSQL(
-            """
-            CREATE TABLE IF NOT EXISTS custom_challenges (
-                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                title TEXT NOT NULL,
-                description TEXT NOT NULL,
-                emoji TEXT NOT NULL,
-                kind TEXT NOT NULL,
-                goal INTEGER NOT NULL,
-                categoryId INTEGER NOT NULL,
-                targetMinor INTEGER NOT NULL,
-                startEpoch INTEGER NOT NULL,
-                endEpoch INTEGER NOT NULL,
-                reward INTEGER NOT NULL,
-                createdAt INTEGER NOT NULL
-            )
-            """.trimIndent(),
-        )
+        db.execSQL(Columns.createTableSql(Columns.expenseSplits, 3))
+        for (index in Columns.expenseSplits.indicesAt(3)) {
+            db.execSQL(Columns.createIndexSql(Columns.expenseSplits, index))
+        }
+        db.execSQL(Columns.createTableSql(Columns.undoActions, 3))
+        db.execSQL(Columns.createTableSql(Columns.notifications, 3))
+        for (index in Columns.notifications.indicesAt(3)) {
+            db.execSQL(Columns.createIndexSql(Columns.notifications, index))
+        }
+        db.execSQL(Columns.createTableSql(Columns.customChallenges, 3))
     }
 }
 
