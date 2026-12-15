@@ -1,10 +1,6 @@
 package com.herbarium.app.domain
 
 import androidx.compose.runtime.Immutable
-import com.herbarium.app.data.db.AccountEntity
-import com.herbarium.app.data.db.AccountMoveEntity
-import com.herbarium.app.data.db.ExpenseSplitEntity
-import com.herbarium.app.data.db.RecurringEntity
 import com.herbarium.app.util.Dates
 import kotlin.math.max
 
@@ -75,42 +71,12 @@ data class ExpenseSplit(
     val amountMinor: Long,
 )
 
-fun ExpenseSplitEntity.toDomain() = ExpenseSplit(
-    id = id,
-    expenseId = expenseId,
-    accountId = accountId,
-    amountMinor = amountMinor,
-)
-
 /**
  * The account the app picks when none was used yet: the first one shown, not a seed id.
  * Zero when there is none, so a caller can still fall back to the file's own account.
  */
 fun defaultAccountId(accounts: List<Account>): Long =
     accounts.firstOrNull { !it.isArchived }?.id ?: 0L
-
-fun AccountEntity.toDomain() = Account(
-    id = id,
-    name = name,
-    kind = AccountKind.from(kind),
-    openingBalanceMinor = openingBalanceMinor,
-    last4 = last4,
-    sortOrder = sortOrder,
-    emoji = emoji,
-    paletteIndex = paletteIndex,
-    isArchived = isArchived,
-)
-
-fun AccountMoveEntity.toDomain() = AccountMove(
-    id = id,
-    kind = MoveKind.from(kind),
-    fromAccountId = fromAccountId,
-    toAccountId = toAccountId,
-    amountMinor = amountMinor,
-    note = note,
-    epochDay = epochDay,
-    createdAt = createdAt,
-)
 
 @Immutable
 data class Recurring(
@@ -143,21 +109,6 @@ enum class Frequency(val label: String, val short: String) {
         fun from(raw: String): Frequency = entries.firstOrNull { it.name == raw } ?: MONTHLY
     }
 }
-
-fun RecurringEntity.toDomain() = Recurring(
-    id = id,
-    title = title,
-    amountMinor = amountMinor,
-    categoryId = categoryId,
-    accountId = accountId,
-    frequency = Frequency.from(frequency),
-    dayOfMonth = dayOfMonth,
-    nextEpochDay = nextEpochDay,
-    note = note,
-    isActive = isActive,
-    createdAt = createdAt,
-    isIncome = isIncome,
-)
 
 /** Advance one occurrence, using the day-of-month anchor for month/year cadences. */
 fun advanceRecurring(epochDay: Long, frequency: Frequency, dayOfMonth: Int): Long = when (frequency) {

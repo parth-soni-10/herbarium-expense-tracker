@@ -38,8 +38,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.herbarium.app.di.AppContainer
 import com.herbarium.app.domain.Category
-import com.herbarium.app.domain.DEFAULT_DRAWERS
-import com.herbarium.app.domain.missingDefaultDrawers
+import com.herbarium.app.data.db.DEFAULT_DRAWERS
+import com.herbarium.app.data.db.missingDefaultDrawers
 import com.herbarium.app.domain.newHomeFor
 import com.herbarium.app.ui.art.MedicineJar
 import com.herbarium.app.ui.common.HerbTopBar

@@ -1,7 +1,6 @@
 package com.herbarium.app.domain
 
 import androidx.compose.runtime.Immutable
-import com.herbarium.app.data.db.CustomChallengeEntity
 import com.herbarium.app.util.Dates
 
 enum class CustomChallengeKind(val label: String) {
@@ -29,21 +28,6 @@ data class CustomChallenge(
     val endEpoch: Long,
     val reward: Int,
     val createdAt: Long,
-)
-
-fun CustomChallengeEntity.toDomain() = CustomChallenge(
-    id = id,
-    title = title,
-    description = description,
-    emoji = emoji,
-    kind = CustomChallengeKind.from(kind),
-    goal = goal,
-    categoryId = categoryId,
-    targetMinor = targetMinor,
-    startEpoch = startEpoch,
-    endEpoch = endEpoch,
-    reward = reward,
-    createdAt = createdAt,
 )
 
 @Immutable

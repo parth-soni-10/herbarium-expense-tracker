@@ -8,12 +8,12 @@ import com.herbarium.app.data.db.HerbariumDatabase
 import com.herbarium.app.domain.Category
 import com.herbarium.app.domain.OTHER_CATEGORY_NAME
 import com.herbarium.app.domain.RewardCatalog
-import com.herbarium.app.domain.missingDefaultDrawers
+import com.herbarium.app.data.db.missingDefaultDrawers
 import com.herbarium.app.domain.Payment
 import com.herbarium.app.domain.Expense
 import com.herbarium.app.domain.ExpenseSplit
 import com.herbarium.app.domain.newHomeFor
-import com.herbarium.app.domain.toDomain
+import com.herbarium.app.data.db.toDomain
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
