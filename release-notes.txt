@@ -1,1 +1,1 @@
-Home shows the same budget total as the Medicine jars page, in the same format. Monthly now says "A calendar month".
+An empty CSV file now shows an error and adds no rows, like a file with the wrong header.

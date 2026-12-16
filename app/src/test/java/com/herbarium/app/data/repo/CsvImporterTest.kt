@@ -62,4 +62,11 @@ class CsvImporterTest {
             importer.parse("name,age\nMei,20\n")
         }
     }
+
+    @Test
+    fun anEmptyFileIsRejected() {
+        assertThrows(IllegalArgumentException::class.java) { importer.parse("") }
+        assertThrows(IllegalArgumentException::class.java) { importer.parse("\uFEFF") }
+        assertThrows(IllegalArgumentException::class.java) { importer.parse("\r\n\n") }
+    }
 }

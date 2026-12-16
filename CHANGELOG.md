@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.1
+
+- **An empty CSV now shows an error.** An empty file used to report "CSV merged: 0 added,
+  0 kept." and look like a success. It now shows the same error as a wrong header and adds
+  no rows.
+- Tests: a device test imports a real CSV file from Downloads through the picker flow and
+  checks the rows and totals. It also covers a BOM with Windows line endings, an empty file
+  and a wrong header. 91 unit tests and 24 device tests in total.
+
 ## 1.5.0
 
 - **Home and the Medicine jars page show the same budget.** Home scaled the drawer budget
