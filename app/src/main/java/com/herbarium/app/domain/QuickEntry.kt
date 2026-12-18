@@ -24,7 +24,19 @@ data class ParsedEntry(
  */
 object QuickEntryParser {
 
+    private val groupedAmountRegex = Regex("""(?<![\w])(?:₹|€|\$|£)?\s*(\d{1,3}(?:,\d{3})+\.\d{1,2}|\d{1,3}(?:,\d{3})+)(?![\w]|[.,]\d)""")
+
     private val amountRegex = Regex("""(?<![\w])(?:₹|€|\$|£)?\s*(\d{1,7}(?:[.,]\d{1,2})?)(?![\w])""")
+
+    private fun wordRegex(word: String) = Regex(
+        """(?<![\p{L}\p{N}])${Regex.escape(word)}(?![\p{L}\p{N}])""",
+    )
+
+    private fun containsWord(text: String, word: String): Boolean =
+        word.isNotEmpty() && wordRegex(word).containsMatchIn(text)
+
+    private fun stripWord(text: String, word: String): String =
+        if (word.isEmpty()) text else wordRegex(word).replace(text, " ")
 
     private val incomeWords = setOf(
         "salary", "income", "payday", "refund", "refunded", "paid me", "got paid", "wages", "bonus",
@@ -64,22 +76,25 @@ object QuickEntryParser {
         if (raw.isBlank()) return ParsedEntry(error = "Scribble an amount first.")
 
         val lower = raw.lowercase()
-        val amountMatch = amountRegex.find(raw)
+        val groupedMatch = groupedAmountRegex.find(raw)
+        val amountMatch = groupedMatch ?: amountRegex.find(raw)
         if (amountMatch == null) {
             return ParsedEntry(error = "I could not find an amount in that.")
         }
-        val amountMinor = Money.parseToMinor(amountMatch.groupValues[1].replace(',', '.').let {
-            if (it.count { c -> c == '.' } == 2) it.replaceFirst(".", "") else it
-        }) ?: return ParsedEntry(error = "That amount does not look right.")
+        val amountText = if (groupedMatch != null) {
+            groupedMatch.groupValues[1].replace(",", "")
+        } else {
+            amountMatch.groupValues[1].replace(',', '.').let {
+                if (it.count { c -> c == '.' } == 2) it.replaceFirst(".", "") else it
+            }
+        }
+        val amountMinor = Money.parseToMinor(amountText, currency)
+            ?: return ParsedEntry(error = "That amount does not look right.")
 
         var matched = 1
-        val isIncome = incomeWords.any { lower.contains(it) }
+        val isIncome = incomeWords.any { containsWord(lower, it) }
 
-        val epochDay = when {
-            lower.contains("yesterday") -> today - 1
-            lower.contains("today") -> today
-            else -> today
-        }
+        val epochDay = if (containsWord(lower, "yesterday")) today - 1 else today
 
         // Account: longest alias wins, then a direct account name.
         var account: Account? = null
@@ -88,10 +103,10 @@ object QuickEntryParser {
             .sortedByDescending { it.key.length }
             .map { it.key to it.value }
         for ((alias, family) in accountCandidates) {
-            if (!lower.contains(alias)) continue
+            if (!containsWord(lower, alias)) continue
             val found = accounts.firstOrNull {
-                !it.isArchived && it.name.lowercase().contains(family.lowercase())
-            } ?: accounts.firstOrNull { !it.isArchived && it.name.lowercase().contains(alias) }
+                !it.isArchived && containsWord(it.name.lowercase(), family.lowercase())
+            } ?: accounts.firstOrNull { !it.isArchived && containsWord(it.name.lowercase(), alias) }
             if (found != null) {
                 account = found
                 accountToken = alias
@@ -100,7 +115,9 @@ object QuickEntryParser {
             }
         }
         if (account == null) {
-            account = accounts.firstOrNull { !it.isArchived && it.name.lowercase() in lower }
+            account = accounts.firstOrNull {
+                !it.isArchived && containsWord(lower, it.name.lowercase())
+            }
             if (account != null) {
                 accountToken = account.name.lowercase()
                 matched++
@@ -110,7 +127,7 @@ object QuickEntryParser {
         var category: Category? = null
         var categoryToken = ""
         for (c in categories) {
-            if (lower.contains(c.name.lowercase())) {
+            if (containsWord(lower, c.name.lowercase())) {
                 category = c
                 categoryToken = c.name.lowercase()
                 matched++
@@ -119,7 +136,7 @@ object QuickEntryParser {
         }
         if (category == null) {
             for ((alias, name) in categoryAliases) {
-                if (lower.contains(alias)) {
+                if (containsWord(lower, alias)) {
                     category = categories.firstOrNull { it.name.equals(name, ignoreCase = true) }
                     if (category != null) {
                         categoryToken = alias
@@ -130,13 +147,12 @@ object QuickEntryParser {
             }
         }
 
-        val note = raw
-            .replace(amountMatch.value, " ")
-            .lowercase()
-            .replace(accountToken, " ")
-            .replace(categoryToken, " ")
-            .replace("today", " ")
-            .replace("yesterday", " ")
+        var noteText = raw.removeRange(amountMatch.range).lowercase()
+        noteText = stripWord(noteText, accountToken)
+        noteText = stripWord(noteText, categoryToken)
+        noteText = stripWord(noteText, "today")
+        noteText = stripWord(noteText, "yesterday")
+        val note = noteText
             .replace(Regex("""\s+"""), " ")
             .trim()
             .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }

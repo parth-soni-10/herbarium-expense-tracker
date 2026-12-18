@@ -69,11 +69,18 @@ class CsvExporter {
 
     internal fun escape(value: String): String {
         if (value.isEmpty()) return ""
-        val needsQuotes = value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }
-        if (!needsQuotes) return value
-        return buildString(value.length + 8) {
+        // A spreadsheet treats a leading formula sign as code, so keep it as text.
+        val firstMeaningful = value.firstOrNull { !it.isWhitespace() }
+        val safe = if (firstMeaningful == '=' || firstMeaningful == '+' || firstMeaningful == '-' || firstMeaningful == '@') {
+            "'$value"
+        } else {
+            value
+        }
+        val needsQuotes = safe.any { it == ',' || it == '"' || it == '\n' || it == '\r' }
+        if (!needsQuotes) return safe
+        return buildString(safe.length + 8) {
             append('"')
-            for (c in value) {
+            for (c in safe) {
                 if (c == '"') append("\"\"") else append(c)
             }
             append('"')

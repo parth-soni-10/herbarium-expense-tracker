@@ -34,6 +34,16 @@ class MoneyTest {
     }
 
     @Test
+    fun zeroDecimalCurrencyRejectsFractionalInput() {
+        assertEquals(null, Money.parseToMinor("500.50", Currency.JPY))
+        assertEquals(null, Money.parseToMinor("500.00", Currency.JPY))
+        assertEquals(50_000L, Money.parseToMinor("500", Currency.JPY))
+        assertEquals("500", Money.sanitizeAmount("500.50", currency = Currency.JPY))
+        assertEquals("500", Money.keypadAmount("500", ".", currency = Currency.JPY))
+        assertEquals("5005", Money.keypadAmount("500", "5", currency = Currency.JPY))
+    }
+
+    @Test
     fun formatShortSwitchesUnitAtTheRightBoundary() {
         assertEquals("₹999.99", Money.formatShort(99_999, Currency.INR))
         assertEquals("₹1k", Money.formatShort(100_000, Currency.INR))

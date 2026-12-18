@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,6 +70,11 @@ fun LockScreen(
     var pin by remember { mutableStateOf("") }
     var errorTick by remember { mutableIntStateOf(0) }
     var checking by remember { mutableStateOf(false) }
+    var failedAttempts by remember { mutableIntStateOf(0) }
+    var lockoutUntil by remember { mutableLongStateOf(0L) }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val lockedOut = lockoutUntil > now
+    val remainingSeconds = if (lockedOut) ((lockoutUntil - now + 999L) / 1000L) else 0L
     var fingerprintBusy by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
     var resetting by remember { mutableStateOf(false) }
@@ -88,8 +94,17 @@ fun LockScreen(
         shake.animateTo(0f, tween(55))
     }
 
+    LaunchedEffect(lockoutUntil) {
+        if (lockoutUntil <= 0L) return@LaunchedEffect
+        while (true) {
+            now = System.currentTimeMillis()
+            if (now >= lockoutUntil) break
+            delay(250L)
+        }
+    }
+
     fun submit() {
-        if (checking || pin.length < 4) return
+        if (checking || pin.length < 4 || lockedOut) return
         checking = true
         scope.launch {
             val ok = withContext(Dispatchers.Default) {
@@ -97,11 +112,19 @@ fun LockScreen(
             }
             checking = false
             if (ok) {
+                failedAttempts = 0
+                lockoutUntil = 0L
                 container.sessionUnlocked.value = true
                 onUnlocked()
             } else {
                 pin = ""
                 errorTick += 1
+                failedAttempts += 1
+                val wait = pinLockoutMillis(failedAttempts)
+                if (wait > 0L) {
+                    lockoutUntil = System.currentTimeMillis() + wait
+                    now = System.currentTimeMillis()
+                }
             }
         }
     }
@@ -203,10 +226,14 @@ fun LockScreen(
                 color = colors.foreground,
             )
             Text(
-                text = if (errorTick > 0) "That is not quite it. Tea first, then try again." else "Enter your PIN to open the drawers.",
+                text = when {
+                    lockedOut -> "Too many tries. Try again in ${remainingSeconds}s."
+                    errorTick > 0 -> "That is not quite it. Tea first, then try again."
+                    else -> "Enter your PIN to open the drawers."
+                },
                 modifier = Modifier.padding(top = 4.dp),
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (errorTick > 0) colors.accent else colors.mutedForeground,
+                color = if (lockedOut || errorTick > 0) colors.accent else colors.mutedForeground,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(22.dp))
@@ -254,6 +281,7 @@ fun LockScreen(
                                     key = key,
                                     modifier = Modifier.weight(1f),
                                     onClick = {
+                                        if (lockedOut) return@LockKey
                                         when (key) {
                                             "⌫" -> pin = pin.dropLast(1)
                                             else -> if (pin.length < 8) pin += key
@@ -269,7 +297,7 @@ fun LockScreen(
                 HerbButton(
                     text = if (checking) "Opening…" else "Unlock the apothecary",
                     onClick = ::submit,
-                    enabled = pin.length >= 4 && !checking,
+                    enabled = pin.length >= 4 && !checking && !lockedOut,
                     size = ButtonSize.Lg,
                     modifier = Modifier.fillMaxWidth(),
                 )

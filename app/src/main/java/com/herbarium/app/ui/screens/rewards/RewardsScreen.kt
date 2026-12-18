@@ -75,6 +75,10 @@ import com.herbarium.app.ui.vm.rewardsViewModelFactory
 fun RewardsScreen(container: AppContainer) {
     val vm: RewardsViewModel = viewModel(factory = rewardsViewModelFactory(container))
     val state by vm.state.collectAsStateWithLifecycle()
+    val settings by container.settingsRepository.settings.collectAsStateWithLifecycle(
+        initialValue = com.herbarium.app.data.prefs.UserSettings(),
+    )
+    val currency = settings.currency
     val toaster = LocalToaster.current
     val colors = herb
     val haptic = LocalHapticFeedback.current
@@ -357,6 +361,7 @@ fun RewardsScreen(container: AppContainer) {
     if (addingQuest) {
         CustomQuestDialog(
             categories = state.categories,
+            currency = currency,
             onDismiss = { addingQuest = false },
             onSave = { title, kind, goal, categoryId, targetMinor, weekly ->
                 vm.addCustomChallenge(title, "🎯", kind, goal, categoryId, targetMinor, weekly)

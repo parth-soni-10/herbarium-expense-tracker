@@ -421,7 +421,7 @@ private fun KeypadBlock(state: AddUiState, onKey: (String) -> Unit, onSave: () -
             text = if (state.amount.isEmpty()) {
                 "Enter an amount"
             } else {
-                "Tuck it in  ·  ${Money.format(Money.parseToMinor(state.amount) ?: 0, state.currency)}"
+                "Tuck it in  ·  ${Money.format(Money.parseToMinor(state.amount, state.currency) ?: 0, state.currency)}"
             },
             onClick = onSave,
             enabled = canSave,

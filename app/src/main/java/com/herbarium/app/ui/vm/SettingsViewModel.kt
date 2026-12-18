@@ -9,6 +9,7 @@ import com.herbarium.app.data.prefs.ThemeMode
 import com.herbarium.app.data.prefs.UserSettings
 import com.herbarium.app.data.prefs.VoiceTone
 import com.herbarium.app.data.prefs.normalizeUserName
+import com.herbarium.app.data.repo.CsvCurrencyMismatchException
 import com.herbarium.app.di.AppContainer
 import com.herbarium.app.domain.BudgetPeriod
 import com.herbarium.app.domain.Category
@@ -121,7 +122,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     fun sendTestNotification() {
         viewModelScope.launch {
             val current = state.value.settings
-            val seed = (System.currentTimeMillis() / 86_400_000L).toInt()
+            val seed = Dates.todayEpochDay().toInt()
             val shown = withContext(Dispatchers.IO) {
                 container.reminders.notifyNow(
                     name = current.mascotName,
@@ -323,7 +324,8 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 val text = withContext(Dispatchers.IO) {
                     resolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                 } ?: error("empty")
-                val entries = container.csvImporter.parse(text)
+                val currency = state.value.settings.currency
+                val entries = container.csvImporter.parse(text, currency)
                 withContext(Dispatchers.IO) {
                     container.expenseRepository.importCsv(entries, state.value.settings.lastAccountId)
                 }
@@ -336,8 +338,13 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                         "📜",
                     ),
                 )
-            }.onFailure {
-                _events.emit(SettingsEvent.Message("That file is not a Herbarium CSV.", "🍵"))
+            }.onFailure { error ->
+                val message = if (error is CsvCurrencyMismatchException) {
+                    "This CSV uses ${error.found}, but your currency is ${error.expected.code}. Nothing was imported."
+                } else {
+                    "That file is not a Herbarium CSV."
+                }
+                _events.emit(SettingsEvent.Message(message, "🍵"))
             }
         }
     }

@@ -386,7 +386,7 @@ private fun BudgetEditorDialog(
         mutableFloatStateOf(category.budgetMinor.toFloat())
     }
     // An unparsable or empty field means zero, so clearing it can actually clear a budget.
-    val preview = Money.parseToMinor(text) ?: 0L
+    val preview = Money.parseToMinor(text, currency) ?: 0L
 
     HerbDialog(
         title = "${category.emoji} ${category.name}",
@@ -398,8 +398,8 @@ private fun BudgetEditorDialog(
         Input(
             value = text,
             onValueChange = { value ->
-                text = Money.sanitizeAmount(value)
-                Money.parseToMinor(text)?.let { slider = it.toFloat() }
+                text = Money.sanitizeAmount(value, currency = currency)
+                Money.parseToMinor(text, currency)?.let { slider = it.toFloat() }
             },
             placeholder = "0",
             keyboardType = KeyboardType.Decimal,
@@ -460,7 +460,7 @@ private fun AddDrawerDialog(
                 onAdd(
                     name,
                     emoji,
-                    Money.parseToMinor(text) ?: 0L,
+                    Money.parseToMinor(text, currency) ?: 0L,
                     emojiChoices.indexOf(emoji).coerceAtLeast(0),
                 )
             }
@@ -512,7 +512,7 @@ private fun AddDrawerDialog(
         Label("Monthly budget (optional)")
         Input(
             value = text,
-            onValueChange = { text = Money.sanitizeAmount(it) },
+            onValueChange = { text = Money.sanitizeAmount(it, currency = currency) },
             placeholder = "0",
             keyboardType = KeyboardType.Decimal,
             leading = {

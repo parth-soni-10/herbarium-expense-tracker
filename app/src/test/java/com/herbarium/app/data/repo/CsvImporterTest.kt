@@ -64,6 +64,31 @@ class CsvImporterTest {
     }
 
     @Test
+    fun aMatchingCurrencyColumnImportsAndOlderFilesWithoutItStillRead() {
+        val csv = CsvExporter.HEADER + "\n2026-12-12,Food,12.50,INR,tea,0\n"
+        assertEquals(1, importer.parse(csv, Currency.INR).size)
+
+        val old = "date,category,amount,note,income\n2026-12-12,Food,12.50,tea,0\n"
+        assertEquals(1_250L, importer.parse(old, Currency.INR).single().amountMinor)
+    }
+
+    @Test
+    fun aCurrencyMismatchIsRefused() {
+        val csv = CsvExporter.HEADER + "\n2026-12-12,Food,12.50,USD,tea,0\n"
+        val error = assertThrows(CsvCurrencyMismatchException::class.java) {
+            importer.parse(csv, Currency.INR)
+        }
+        assertEquals("USD", error.found)
+        assertEquals(Currency.INR, error.expected)
+    }
+
+    @Test
+    fun aZeroDecimalCurrencyRejectsFractionalAmount() {
+        val csv = CsvExporter.HEADER + "\n2026-12-12,Food,500.50,JPY,tea,0\n"
+        assertTrue(importer.parse(csv, Currency.JPY).isEmpty())
+    }
+
+    @Test
     fun anEmptyFileIsRejected() {
         assertThrows(IllegalArgumentException::class.java) { importer.parse("") }
         assertThrows(IllegalArgumentException::class.java) { importer.parse("\uFEFF") }

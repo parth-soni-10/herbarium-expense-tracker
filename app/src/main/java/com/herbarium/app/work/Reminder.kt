@@ -254,7 +254,7 @@ class ReminderBootReceiver : BroadcastReceiver() {
 internal object DailyReminder {
 
     suspend fun deliver(context: Context, settings: UserSettings, container: AppContainer?) {
-        val daySeed = (System.currentTimeMillis() / 86_400_000L).toInt()
+        val daySeed = com.herbarium.app.util.Dates.todayEpochDay().toInt()
         val line = container?.voice?.reminder(daySeed)
             ?: MascotVoice(context.resources).reminder(daySeed)
         val scheduler = container?.reminders ?: ReminderScheduler(context)
