@@ -70,6 +70,7 @@ import com.herbarium.app.ui.theme.herb
 import com.herbarium.app.ui.vm.RewardsUiState
 import com.herbarium.app.ui.vm.RewardsViewModel
 import com.herbarium.app.ui.vm.rewardsViewModelFactory
+import com.herbarium.app.util.Currency
 
 @Composable
 internal fun CustomQuestCard(
@@ -126,6 +127,7 @@ internal fun CustomQuestCard(
 @Composable
 internal fun CustomQuestDialog(
     categories: List<com.herbarium.app.domain.Category>,
+    currency: Currency,
     onDismiss: () -> Unit,
     onSave: (String, CustomChallengeKind, Int, Long, Long, Boolean) -> Unit,
 ) {
@@ -138,7 +140,7 @@ internal fun CustomQuestDialog(
     var error by remember { mutableStateOf<String?>(null) }
 
     val goal = goalText.toIntOrNull() ?: 0
-    val target = com.herbarium.app.util.Money.parseToMinor(targetText) ?: 0L
+    val target = com.herbarium.app.util.Money.parseToMinor(targetText, currency) ?: 0L
     val needsCategory = kind == CustomChallengeKind.CATEGORY_CAP
     val valid = title.isNotBlank() && goal > 0 && (!needsCategory || (categoryId > 0L && target > 0L))
 
@@ -207,7 +209,7 @@ internal fun CustomQuestDialog(
             Label("Cap")
             Input(
                 value = targetText,
-                onValueChange = { targetText = com.herbarium.app.util.Money.sanitizeAmount(it); error = null },
+                onValueChange = { targetText = com.herbarium.app.util.Money.sanitizeAmount(it, currency = currency); error = null },
                 placeholder = "50.00",
                 keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
             )

@@ -93,10 +93,14 @@ object Money {
         return out.reverse().toString()
     }
 
-    /** Accepts "12", "12.5", "12.50", "1,234.56" and returns minor units, or null. */
-    fun parseToMinor(text: String): Long? {
+    /**
+     * Accepts "12", "12.5", "12.50", "1,234.56" and returns minor units, or null.
+     * A zero-decimal currency rejects a fractional value instead of dropping its cents.
+     */
+    fun parseToMinor(text: String, currency: Currency? = null): Long? {
         val cleaned = text.trim().replace(",", "").replace(" ", "")
         if (cleaned.isEmpty()) return null
+        if (currency?.decimals == 0 && cleaned.contains('.')) return null
         return runCatching {
             BigDecimal(cleaned).setScale(2, RoundingMode.HALF_UP).movePointRight(2).longValueExact()
         }.getOrNull()
@@ -104,9 +108,13 @@ object Money {
 
     /**
      * Keeps a typed amount to digits and one decimal point, so a number field cannot hold
-     * letters, a second point or an endless string.
+     * letters, a second point or an endless string. A zero-decimal currency keeps whole
+     * digits only.
      */
-    fun sanitizeAmount(raw: String, maxWholeDigits: Int = 9): String {
+    fun sanitizeAmount(raw: String, maxWholeDigits: Int = 9, currency: Currency? = null): String {
+        if (currency?.decimals == 0) {
+            return raw.substringBefore('.').filter { it.isDigit() }.take(maxWholeDigits)
+        }
         val kept = raw.filter { it.isDigit() || it == '.' }
         val firstDot = kept.indexOf('.')
         val body = if (firstDot < 0) {
@@ -123,12 +131,17 @@ object Money {
      * One keypress on the amount keypad, through the same rule as [sanitizeAmount].
      * The split field uses [sanitizeAmount] itself, so both fields accept the same text.
      */
-    fun keypadAmount(current: String, key: String, maxWholeDigits: Int = 9): String = when (key) {
-        "⌫" -> sanitizeAmount(current.dropLast(1), maxWholeDigits)
+    fun keypadAmount(
+        current: String,
+        key: String,
+        maxWholeDigits: Int = 9,
+        currency: Currency? = null,
+    ): String = when (key) {
+        "⌫" -> sanitizeAmount(current.dropLast(1), maxWholeDigits, currency)
         else -> {
             // A leading zero is replaced by the first digit, as the old keypad did.
             val grown = if (current == "0" && key != ".") key else current + key
-            sanitizeAmount(grown, maxWholeDigits)
+            sanitizeAmount(grown, maxWholeDigits, currency)
         }
     }
 

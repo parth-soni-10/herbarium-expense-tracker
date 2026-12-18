@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import java.io.IOException
@@ -167,6 +168,27 @@ class SettingsRepository(private val context: Context) {
     suspend fun markSeeded() = edit { it[SettingsKeys.seeded] = true }
 
     suspend fun setSeeded(value: Boolean) = edit { it[SettingsKeys.seeded] = value }
+
+    /** Applies only the portable settings in [backup]; PIN and device keys stay as they are. */
+    suspend fun applyBackupSettings(backup: BackupSettings) {
+        val merged = settings.first().withBackupSettings(backup)
+        edit { prefs ->
+            prefs[SettingsKeys.currency] = merged.currency.code
+            prefs[SettingsKeys.theme] = merged.themeMode.name
+            prefs[SettingsKeys.reminders] = merged.remindersEnabled
+            prefs[SettingsKeys.reminderHour] = merged.reminderHour
+            prefs[SettingsKeys.reminderMinute] = merged.reminderMinute
+            prefs[SettingsKeys.billReminders] = merged.billReminders
+            prefs[SettingsKeys.haptics] = merged.haptics
+            prefs[SettingsKeys.userName] = merged.userName
+            prefs[SettingsKeys.mascotName] = merged.mascotName
+            prefs[SettingsKeys.voiceTone] = merged.voiceTone.name
+            prefs[SettingsKeys.mascotOutfit] = merged.mascotOutfit
+            prefs[SettingsKeys.budgetPeriod] = merged.budgetPeriod.name
+            prefs[SettingsKeys.paydayDay] = merged.paydayDay
+            prefs[SettingsKeys.pinnedCategories] = merged.pinnedCategoryIds
+        }
+    }
 
     suspend fun setPin(pin: String) {
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }

@@ -12,6 +12,7 @@ class QuickEntryParserTest {
     private val categories = listOf(
         Category(1, "Food", "🍲", 0, 900_000, 0, false),
         Category(2, "Bills", "💡", 3, 450_000, 3, false),
+        Category(3, "Fun", "🎟️", 5, 0, 5, false),
     )
 
     private val accounts = listOf(
@@ -60,6 +61,86 @@ class QuickEntryParserTest {
         )
         assertEquals(447L, parsed.amountMinor)
         assertEquals(19_999L, parsed.epochDay)
+    }
+
+    @Test
+    fun parsesCommaThousandsBeforeDecimal() {
+        val grouped = QuickEntryParser.parse(
+            input = "lidl 1,234.56",
+            categories = categories,
+            accounts = accounts,
+            currency = Currency.EUR,
+            today = 20_000L,
+        )
+        assertEquals(123_456L, grouped.amountMinor)
+        assertEquals(null, grouped.error)
+
+        val whole = QuickEntryParser.parse(
+            input = "rent 12,345",
+            categories = categories,
+            accounts = accounts,
+            currency = Currency.EUR,
+            today = 20_000L,
+        )
+        assertEquals(1_234_500L, whole.amountMinor)
+    }
+
+    @Test
+    fun aliasesMatchWholeWordsOnly() {
+        // "refund" contains "fun" as letters, but it is not the Fun drawer.
+        val refund = QuickEntryParser.parse(
+            input = "refund 12.50",
+            categories = categories,
+            accounts = accounts,
+            currency = Currency.EUR,
+            today = 20_000L,
+        )
+        assertTrue(refund.isIncome)
+        assertEquals(null, refund.categoryId)
+
+        val funEntry = QuickEntryParser.parse(
+            input = "fun 12.50",
+            categories = categories,
+            accounts = accounts,
+            currency = Currency.EUR,
+            today = 20_000L,
+        )
+        assertEquals(3L, funEntry.categoryId)
+    }
+
+    @Test
+    fun stripsMatchedTokensByWordBoundary() {
+        val parsed = QuickEntryParser.parse(
+            input = "maib 10 aib",
+            categories = categories,
+            accounts = accounts,
+            currency = Currency.EUR,
+            today = 20_000L,
+        )
+        assertEquals(1L, parsed.accountId)
+        assertEquals("Maib", parsed.note)
+    }
+
+    @Test
+    fun zeroDecimalCurrencyRejectsCents() {
+        val bad = QuickEntryParser.parse(
+            input = "tea 500.50",
+            categories = categories,
+            accounts = accounts,
+            currency = Currency.JPY,
+            today = 20_000L,
+        )
+        assertNotNull(bad.error)
+        assertEquals(0L, bad.amountMinor)
+
+        val good = QuickEntryParser.parse(
+            input = "tea 500",
+            categories = categories,
+            accounts = accounts,
+            currency = Currency.JPY,
+            today = 20_000L,
+        )
+        assertEquals(50_000L, good.amountMinor)
     }
 
     @Test

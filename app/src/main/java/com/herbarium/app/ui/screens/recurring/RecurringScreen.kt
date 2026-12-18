@@ -427,7 +427,7 @@ private fun RecurringEditor(
         Label("Amount")
         Input(
             value = amount,
-            onValueChange = { amount = Money.sanitizeAmount(it); error = null },
+            onValueChange = { amount = Money.sanitizeAmount(it, currency = currency); error = null },
             placeholder = "0.00",
             keyboardType = KeyboardType.Decimal,
             leading = { Text(currency.symbol, color = colors.mutedForeground) },
@@ -524,7 +524,7 @@ private fun RecurringEditor(
             HerbButton(
                 if (item == null) "Add schedule" else "Save",
                 onClick = {
-                    val minor = Money.parseToMinor(amount)
+                    val minor = Money.parseToMinor(amount, currency)
                     if (minor == null || minor <= 0L) {
                         error = "Enter an amount above zero."
                         return@HerbButton

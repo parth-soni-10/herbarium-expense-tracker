@@ -38,6 +38,17 @@ class CsvExporterTest {
     }
 
     @Test
+    fun formulaStartsArePrefixedWithAnApostrophe() {
+        assertEquals("'=1+1", exporter.escape("=1+1"))
+        assertEquals("'+cmd", exporter.escape("+cmd"))
+        assertEquals("'-2+3", exporter.escape("-2+3"))
+        assertEquals("'@SUM(A1)", exporter.escape("@SUM(A1)"))
+        assertEquals("' =SUM(A1)", exporter.escape(" =SUM(A1)"))
+        assertEquals("\"'=a,b\"", exporter.escape("=a,b"))
+        assertEquals("plain", exporter.escape("plain"))
+    }
+
+    @Test
     fun zeroDecimalCurrencyIsWrittenWithoutDecimals() {
         assertEquals(
             "2026-12-12,Food,500,JPY,tea,0",

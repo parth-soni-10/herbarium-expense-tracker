@@ -290,7 +290,7 @@ internal fun TransferSheet(
         Label("Amount")
         Input(
             value = amount,
-            onValueChange = { amount = Money.sanitizeAmount(it); error = null },
+            onValueChange = { amount = Money.sanitizeAmount(it, currency = currency); error = null },
             placeholder = "0.00",
             keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
             leading = { Text(currency.symbol, color = herb.mutedForeground) },
@@ -319,7 +319,7 @@ internal fun TransferSheet(
             HerbButton(
                 "Move it",
                 onClick = {
-                    val minor = Money.parseToMinor(amount)
+                    val minor = Money.parseToMinor(amount, currency)
                     when {
                         minor == null || minor <= 0L -> error = "Enter an amount above zero."
                         fromId == toId -> error = "Choose two different accounts."
@@ -346,7 +346,7 @@ internal fun BalanceDialog(
         onDismiss = onDismiss,
         confirmText = "Set balance",
         onConfirm = {
-            val minor = Money.parseToMinor(value)
+            val minor = Money.parseToMinor(value, currency)
             when {
                 minor != null -> onConfirm(minor)
                 value.isBlank() -> onConfirm(0L)
@@ -361,7 +361,7 @@ internal fun BalanceDialog(
         )
         Input(
             value = value,
-            onValueChange = { value = Money.sanitizeAmount(it); error = false },
+            onValueChange = { value = Money.sanitizeAmount(it, currency = currency); error = false },
             placeholder = "0.00",
             keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
             leading = { Text(currency.symbol, color = herb.mutedForeground) },
@@ -466,7 +466,7 @@ internal fun AccountEditorSheet(
             Label("Opening balance")
             Input(
                 value = opening,
-                onValueChange = { opening = Money.sanitizeAmount(it) },
+                onValueChange = { opening = Money.sanitizeAmount(it, currency = currency) },
                 placeholder = "0.00",
                 keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
                 leading = { Text(currency.symbol, color = herb.mutedForeground) },
@@ -482,7 +482,7 @@ internal fun AccountEditorSheet(
                     if (name.isBlank()) {
                         error = true
                     } else {
-                        onSave(name, kind, emoji, Money.parseToMinor(opening) ?: 0L)
+                        onSave(name, kind, emoji, Money.parseToMinor(opening, currency) ?: 0L)
                     }
                 },
                 modifier = Modifier.weight(1f),

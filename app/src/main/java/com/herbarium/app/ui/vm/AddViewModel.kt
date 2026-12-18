@@ -133,7 +133,7 @@ class AddViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setSplitAmount(value: String) {
         // Same rule as the keypad, so the split field cannot hold a third decimal.
-        _state.update { it.copy(splitAmountText = Money.sanitizeAmount(value)) }
+        _state.update { it.copy(splitAmountText = Money.sanitizeAmount(value, currency = it.currency)) }
     }
 
     fun selectCategory(categoryId: Long) {
@@ -153,7 +153,7 @@ class AddViewModel(private val container: AppContainer) : ViewModel() {
 
     /** The keypad and the split field share one rule: [Money.sanitizeAmount]. */
     fun key(key: String) {
-        _state.update { it.copy(amount = Money.keypadAmount(it.amount, key)) }
+        _state.update { it.copy(amount = Money.keypadAmount(it.amount, key, currency = it.currency)) }
     }
 
     fun setNote(note: String) = _state.update { it.copy(note = note.take(120)) }
@@ -168,12 +168,12 @@ class AddViewModel(private val container: AppContainer) : ViewModel() {
 
     fun save() {
         val current = _state.value
-        val minor = Money.parseToMinor(current.amount) ?: 0L
+        val minor = Money.parseToMinor(current.amount, current.currency) ?: 0L
         if (minor <= 0L || current.selectedCategoryId <= 0L || current.saving) {
             viewModelScope.launch { _events.emit(AddEvent.Invalid) }
             return
         }
-        val splitMinor = Money.parseToMinor(current.splitAmountText) ?: 0L
+        val splitMinor = Money.parseToMinor(current.splitAmountText, current.currency) ?: 0L
         val useSplit = current.splitEnabled && !current.isIncome
         // One shape for a split payment: two legs on two live accounts, adding up to the total.
         val payment = if (useSplit) {

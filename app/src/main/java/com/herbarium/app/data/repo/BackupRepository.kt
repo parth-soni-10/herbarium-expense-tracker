@@ -12,7 +12,11 @@ import com.herbarium.app.data.db.HerbariumDatabase
 import com.herbarium.app.data.db.PointEventEntity
 import com.herbarium.app.data.db.RecurringEntity
 import com.herbarium.app.data.db.UnlockEntity
+import com.herbarium.app.data.prefs.SettingsRepository
+import com.herbarium.app.data.prefs.parseBackupSettings
+import com.herbarium.app.data.prefs.settingsBlock
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -32,14 +36,19 @@ data class BackupResult(
  * left alone, which makes a restore safe on a device that already has entries.
  * No serialization library: org.json is part of Android.
  */
-class BackupRepository(private val db: HerbariumDatabase) {
+class BackupRepository(
+    private val db: HerbariumDatabase,
+    private val settings: SettingsRepository? = null,
+) {
 
     suspend fun exportJson(): String = withContext(Dispatchers.IO) {
         val root = JSONObject()
         root.put("app", "Herbarium")
-        root.put("version", 3)
+        root.put("version", BACKUP_VERSION)
         root.put("exportedAt", System.currentTimeMillis())
-
+        settings?.settings?.first()?.let { current ->
+            root.put("settings", settingsBlock(current))
+        }
         root.put("categories", JSONArray().apply {
             for (e in db.categoryDao().all()) put(JSONObject().apply {
                 put("id", e.id); put("name", e.name); put("emoji", e.emoji)
@@ -122,6 +131,8 @@ class BackupRepository(private val db: HerbariumDatabase) {
         if (root.optString("app") != "Herbarium") {
             throw IllegalArgumentException("That is not a Herbarium backup.")
         }
+        requireSupportedBackupVersion(root)
+        val backupSettings = parseBackupSettings(root)
         var added = 0
         var skipped = 0
         val dropped = LinkedHashMap<String, Int>()
@@ -165,7 +176,8 @@ class BackupRepository(private val db: HerbariumDatabase) {
             val moves = read("moves", root, dropped) { o ->
                 AccountMoveEntity(
                     id = o.getLong("id"), kind = o.getString("kind"),
-                    fromAccountId = o.getLong("from"), toAccountId = o.getLong("to"),
+                    fromAccountId = remapMoveAccount(o.getLong("from"), ::accountFor),
+                    toAccountId = remapMoveAccount(o.getLong("to"), ::accountFor),
                     amountMinor = o.getLong("amount"), note = o.optString("note"),
                     epochDay = o.getLong("epochDay"), createdAt = o.optLong("createdAt"),
                 )
@@ -188,16 +200,25 @@ class BackupRepository(private val db: HerbariumDatabase) {
             db.expenseDao().insertAllIgnore(newExpenses)
             added += newExpenses.size; skipped += expenses.size - newExpenses.size
 
-            val splitIds = db.splitDao().all().mapTo(HashSet()) { it.id }
+            val existingSplits = db.splitDao().all()
             val splits = read("splits", root, dropped) { o ->
                 ExpenseSplitEntity(
                     id = o.getLong("id"), expenseId = o.getLong("expense"),
                     accountId = accountFor(o.getLong("account")), amountMinor = o.getLong("amount"),
                 )
             }
-            val newSplits = splits.filter { splitIds.add(it.id) }
-            db.splitDao().insertAllIgnore(newSplits)
-            added += newSplits.size; skipped += splits.size - newSplits.size
+            // A split may join only an entry that exists after the merge, and the
+            // whole split set for that entry must add up to the entry total.
+            val splitPlan = planSplitImport(
+                splits = splits,
+                existingSplitIds = existingSplits.mapTo(HashSet()) { it.id },
+                existingSplits = existingSplits,
+                expenseAmounts = db.expenseDao().all().associate { it.id to it.amountMinor },
+            )
+            db.splitDao().insertAllIgnore(splitPlan.accepted)
+            added += splitPlan.accepted.size
+            skipped += splitPlan.skipped
+            if (splitPlan.dropped > 0) dropped["splits"] = (dropped["splits"] ?: 0) + splitPlan.dropped
 
             val recurringIds = db.recurringDao().all().mapTo(HashSet()) { it.id }
             val recurring = read("recurring", root, dropped) { o ->
@@ -256,6 +277,9 @@ class BackupRepository(private val db: HerbariumDatabase) {
             db.challengeDao().insertAllIgnore(newChallenges)
             added += newChallenges.size; skipped += challenges.size - newChallenges.size
         }
+        if (backupSettings != null) {
+            settings?.applyBackupSettings(backupSettings)
+        }
         BackupResult(added = added, skipped = skipped, total = added + skipped, dropped = dropped)
     }
 
@@ -296,4 +320,64 @@ class BackupRepository(private val db: HerbariumDatabase) {
         }
         return out
     }
+}
+
+internal const val BACKUP_VERSION = 3
+
+internal fun backupVersion(root: JSONObject): Int = when (val raw = root.opt("version")) {
+    is Number -> raw.toInt()
+    is String -> raw.toIntOrNull() ?: 0
+    else -> 0
+}
+
+internal fun requireSupportedBackupVersion(root: JSONObject) {
+    if (backupVersion(root) > BACKUP_VERSION) {
+        throw IllegalArgumentException("This backup was made by a newer version of Herbarium.")
+    }
+}
+
+internal fun remapMoveAccount(fileAccountId: Long, accountFor: (Long) -> Long): Long =
+    if (fileAccountId > 0L) accountFor(fileAccountId) else fileAccountId
+
+internal data class SplitImportPlan(
+    val accepted: List<ExpenseSplitEntity>,
+    val skipped: Int,
+    val dropped: Int,
+)
+
+/**
+ * Keeps a split only for an expense that exists in the final ledger, keeps no ID
+ * clash, and accepts the split group only when every leg is positive and the whole
+ * set for that expense (old rows plus imported rows) adds up to the expense total.
+ */
+internal fun planSplitImport(
+    splits: List<ExpenseSplitEntity>,
+    existingSplitIds: Set<Long>,
+    existingSplits: List<ExpenseSplitEntity>,
+    expenseAmounts: Map<Long, Long>,
+): SplitImportPlan {
+    val seenIds = existingSplitIds.toHashSet()
+    var skipped = 0
+    val fresh = ArrayList<ExpenseSplitEntity>(splits.size)
+    for (split in splits) {
+        if (seenIds.add(split.id)) fresh += split else skipped++
+    }
+
+    val existingByExpense = existingSplits.groupBy { it.expenseId }
+    val accepted = ArrayList<ExpenseSplitEntity>(fresh.size)
+    var dropped = 0
+    for ((expenseId, group) in fresh.groupBy { it.expenseId }) {
+        val total = expenseAmounts[expenseId]
+        if (total == null || total <= 0L) {
+            dropped += group.size
+            continue
+        }
+        val combined = existingByExpense[expenseId].orEmpty() + group
+        if (combined.any { it.amountMinor <= 0L } || combined.sumOf { it.amountMinor } != total) {
+            dropped += group.size
+            continue
+        }
+        accepted += group
+    }
+    return SplitImportPlan(accepted = accepted, skipped = skipped, dropped = dropped)
 }

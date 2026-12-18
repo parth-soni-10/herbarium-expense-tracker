@@ -44,7 +44,7 @@ class AppContainer(context: Context) {
     val notificationDao = database.notificationDao()
     val updateRepository = UpdateRepository(appContext, notificationDao, appScope)
     val challengeDao = database.challengeDao()
-    val backupRepository = BackupRepository(database)
+    val backupRepository = BackupRepository(database, settingsRepository)
     val csvExporter = CsvExporter()
     val csvImporter = CsvImporter()
     val voice = MascotVoice(appContext.resources)
