@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -42,6 +45,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.herbarium.app.di.AppContainer
 import com.herbarium.app.domain.ExpenseUi
 import com.herbarium.app.ui.common.EmptyBlock
+import com.herbarium.app.ui.common.floatingBarContentPadding
 import com.herbarium.app.ui.common.isTightWidth
 import com.herbarium.app.ui.common.HerbTopBar
 import com.herbarium.app.ui.common.paletteColor
@@ -75,6 +79,7 @@ fun HistoryScreen(
     val toaster = LocalToaster.current
     val colors = herb
     var pendingDelete by remember { mutableStateOf<ExpenseUi?>(null) }
+    val navigationBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     LaunchedEffect(Unit) {
         vm.events.collect { event -> toaster.show(event.message, event.emoji) }
@@ -228,7 +233,12 @@ fun HistoryScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 120.dp),
+            contentPadding = PaddingValues(
+                start = 18.dp,
+                end = 18.dp,
+                top = 6.dp,
+                bottom = floatingBarContentPadding(navigationBarBottom),
+            ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (state.groups.isEmpty()) {

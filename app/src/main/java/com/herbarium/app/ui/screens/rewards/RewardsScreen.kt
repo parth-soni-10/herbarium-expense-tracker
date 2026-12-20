@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,6 +54,7 @@ import com.herbarium.app.ui.art.MascotMaomao
 import com.herbarium.app.ui.common.HerbTopBar
 import com.herbarium.app.ui.common.PointsPill
 import com.herbarium.app.ui.common.StatPillRow
+import com.herbarium.app.ui.common.floatingBarContentPadding
 import com.herbarium.app.ui.components.Badge
 import com.herbarium.app.ui.components.BadgeVariant
 import com.herbarium.app.ui.components.ButtonSize
@@ -88,6 +92,7 @@ fun RewardsScreen(container: AppContainer) {
     var detail by remember { mutableStateOf<CollectibleState?>(null) }
     var addingQuest by remember { mutableStateOf(false) }
     var removingQuest by remember { mutableStateOf<CustomChallengeProgress?>(null) }
+    val navigationBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     LaunchedEffect(Unit) {
         vm.events.collect { event ->
@@ -113,7 +118,12 @@ fun RewardsScreen(container: AppContainer) {
         )
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 122.dp),
+            contentPadding = PaddingValues(
+                start = 18.dp,
+                end = 18.dp,
+                top = 4.dp,
+                bottom = floatingBarContentPadding(navigationBarBottom),
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "hero") { PointsHero(state) }

@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.herbarium.app.ui.common.FloatingBarBottomMargin
+import com.herbarium.app.ui.common.FloatingBarHeight
 import com.herbarium.app.ui.theme.herb
 
 private data class NavItem(val route: String, val emoji: String, val label: String)
@@ -55,8 +57,8 @@ fun HerbBottomBar(
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 14.dp)
-            .padding(bottom = 10.dp)
-            .height(68.dp)
+            .padding(bottom = FloatingBarBottomMargin)
+            .height(FloatingBarHeight)
             .shadow(14.dp, shape, ambientColor = Color(0x33000000), spotColor = Color(0x22000000))
             .clip(shape)
             .background(colors.card)

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.5.2
+
+- **The Add entry button stays above the navigation bar.** The Add screen did not apply the
+  bottom window inset, so with 3-button navigation the save button sat behind the system bar.
+  It now uses the navigation bar and keyboard insets, in portrait and landscape.
+- **Scrolling pages clear the floating bottom bar.** Home, Ledger, Rewards and Settings used a
+  fixed bottom padding that did not include the system navigation bar. The padding now adds the
+  real navigation bar inset.
+- **The "Paid with" row reads as scrollable.** It fills its width, keeps end padding so the last
+  account is fully visible, and fades at the trailing edge while more accounts are off screen.
+- Tests: the floating bar padding has unit tests, and a device test checks that the Add entry
+  button sits above the navigation bar. 117 unit tests and 25 device tests in total.
+
 ## 1.5.1
 
 - **An empty CSV now shows an error.** An empty file used to report "CSV merged: 0 added,

@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -48,6 +51,7 @@ import com.herbarium.app.ui.charts.DonutSlice
 import com.herbarium.app.ui.charts.WeeklyBars
 import com.herbarium.app.ui.common.EmptyBlock
 import com.herbarium.app.ui.common.PointsPill
+import com.herbarium.app.ui.common.floatingBarContentPadding
 import com.herbarium.app.ui.common.SectionTitle
 import com.herbarium.app.ui.common.StatPillRow
 import com.herbarium.app.ui.common.paletteColor
@@ -89,7 +93,14 @@ fun HomeScreen(
             .background(colors.background)
             .statusBarsPadding()
             .testTag("home_list"),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 122.dp),
+        contentPadding = PaddingValues(
+            start = 18.dp,
+            end = 18.dp,
+            top = 6.dp,
+            bottom = floatingBarContentPadding(
+                WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+            ),
+        ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item(key = "header", contentType = "header") {
