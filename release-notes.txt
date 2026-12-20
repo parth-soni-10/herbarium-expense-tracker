@@ -1,1 +1,3 @@
-An empty CSV file now shows an error and adds no rows, like a file with the wrong header.
+The Add entry button now sits above the phone's navigation bar.
+Home, Ledger, Rewards and Settings leave room for the bottom bar, so the last item is not covered.
+The Paid with row now shows a fade when more accounts are to the right.

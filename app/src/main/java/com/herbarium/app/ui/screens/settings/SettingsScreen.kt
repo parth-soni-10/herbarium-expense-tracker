@@ -23,6 +23,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -57,6 +60,7 @@ import com.herbarium.app.domain.Category
 import com.herbarium.app.domain.CollectibleKind
 import com.herbarium.app.domain.RewardCatalog
 import com.herbarium.app.ui.common.HerbTopBar
+import com.herbarium.app.ui.common.floatingBarContentPadding
 import com.herbarium.app.ui.common.isTightWidth
 import com.herbarium.app.ui.screens.update.UpdatePanel
 import com.herbarium.app.ui.components.Badge
@@ -106,6 +110,7 @@ fun SettingsScreen(
     var mascotOpen by remember { mutableStateOf(false) }
     var nameOpen by remember { mutableStateOf(false) }
     var suggestionOpen by remember { mutableStateOf(false) }
+    val navigationBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -180,7 +185,12 @@ fun SettingsScreen(
         )
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 122.dp),
+            contentPadding = PaddingValues(
+                start = 18.dp,
+                end = 18.dp,
+                top = 4.dp,
+                bottom = floatingBarContentPadding(navigationBarBottom),
+            ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (readFailed) {
