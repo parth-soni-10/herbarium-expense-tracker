@@ -5,6 +5,7 @@ build/
 local.properties
 .kotlin/
 captures/
+emulator-check/
 .externalNativeBuild/
 .cxx/
 *.iml
