@@ -75,6 +75,9 @@ jobs:
       - name: Lint, unit tests, debug, preview, release APK and AAB
         run: ./gradlew :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:assemblePreview :app:assembleRelease :app:bundleRelease --stacktrace
 
+      - name: Check the release body builder
+        run: bash scripts/release-body.sh --self-test
+
       - name: Report APK sizes
         run: |
           find app/build/outputs/apk -name "*.apk" -printf "%p %k KB\n"
@@ -365,6 +368,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The body is built from the real repo files: the version in
+      # app/build.gradle.kts and the notes in release-notes.txt.
+      - uses: actions/checkout@v7
+
       - name: Download APK artifact
         uses: actions/download-artifact@v8
         with:
@@ -387,20 +394,60 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           APK=$(find artifacts/apk -name 'app-release.apk' | head -n 1)
           AAB=$(find artifacts/aab -name 'app-release.aab' | head -n 1)
           VERSION=$(find artifacts/version -name 'version.json' | head -n 1)
+          test -n "$APK"
+          test -n "$AAB"
           test -n "$VERSION"
           cp "$APK" herbarium-stable.apk
           cp "$AAB" herbarium-stable.aab
           cp "$VERSION" version.json
+
+          VERSION_NAME=$(bash scripts/release-body.sh --version-name)
+          VERSION_CODE=$(bash scripts/release-body.sh --version-code)
+          test -n "$VERSION_NAME"
+          test -n "$VERSION_CODE"
+
+          # The built artifact and the repo source must agree before publishing.
+          BUILT_CODE=$(jq -r '.versionCode' version.json)
+          if [ "$BUILT_CODE" != "$VERSION_CODE" ]; then
+            echo "::error::version.json has versionCode $BUILT_CODE, but app/build.gradle.kts has $VERSION_CODE. Nothing was published."
+            exit 1
+          fi
+          BUILT_NOTES=$(jq -r '.notes' version.json | tr -d '\r')
+          REPO_NOTES=$(bash scripts/release-body.sh --notes)
+          if [ "$BUILT_NOTES" != "$REPO_NOTES" ]; then
+            echo "::error::version.json notes differ from release-notes.txt. Nothing was published."
+            exit 1
+          fi
+
+          bash scripts/release-body.sh > release-body.md
+          test -s release-body.md
+          cat release-body.md
+
           gh release view stable-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create stable-latest --repo "$GITHUB_REPOSITORY" \
               --title "Herbarium stable" \
-              --notes "Automatic APK from the stable main branch."
+              --notes-file release-body.md
+          gh release edit stable-latest --repo "$GITHUB_REPOSITORY" --notes-file release-body.md
           gh release upload stable-latest herbarium-stable.apk --repo "$GITHUB_REPOSITORY" --clobber
           gh release upload stable-latest herbarium-stable.aab --repo "$GITHUB_REPOSITORY" --clobber
           gh release upload stable-latest version.json --repo "$GITHUB_REPOSITORY" --clobber
+
+          # Read the release back and check that the body is the text just built.
+          ACTUAL=$(gh release view stable-latest --repo "$GITHUB_REPOSITORY" --json body --jq .body | tr -d '\r')
+          EXPECTED=$(cat release-body.md)
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::The stable-latest body does not match the expected text."
+            echo "--- expected ---"
+            printf '%s\n' "$EXPECTED"
+            echo "--- actual ---"
+            printf '%s\n' "$ACTUAL"
+            exit 1
+          fi
+          echo "Release body matches Herbarium $VERSION_NAME (build $VERSION_CODE)."
 
   preview-release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
