@@ -1,3 +1,2 @@
-The Add entry button now sits above the phone's navigation bar.
-Home, Ledger, Rewards and Settings leave room for the bottom bar, so the last item is not covered.
-The Paid with row now shows a fade when more accounts are to the right.
+Home now ends on a small apothecary shelf: a jar, a potted herb, a cup of tea and a paper lantern.
+The shelf is drawn in the app palette and reads in both light and dark mode.
