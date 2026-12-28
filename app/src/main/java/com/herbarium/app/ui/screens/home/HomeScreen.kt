@@ -43,6 +43,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.herbarium.app.di.AppContainer
 import com.herbarium.app.domain.ExpenseUi
 import com.herbarium.app.domain.MascotMood
+import com.herbarium.app.ui.art.HerbFooterScene
 import com.herbarium.app.ui.art.HerbGarden
 import com.herbarium.app.ui.art.MascotMaomao
 import com.herbarium.app.ui.art.MedicineJar
@@ -241,15 +242,23 @@ fun HomeScreen(
         }
 
         item(key = "footer", contentType = "footer") {
-            Text(
-                text = "Herbarium · offline, private, and made with herbs",
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.mutedForeground,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
+                    .padding(top = 2.dp, bottom = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                HerbFooterScene()
+                Text(
+                    text = "Herbarium · offline, private, and made with herbs",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.mutedForeground,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            }
         }
     }
 }

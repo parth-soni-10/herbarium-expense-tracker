@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.3
+
+- **Home ends on a small scene.** The foot of Home now shows a quiet apothecary shelf: a
+  medicine jar, a potted herb, a steaming cup, a paper lantern and a small bottle, drawn in
+  code with the theme palette. The footer line stays under it, and the scene is readable in
+  light and dark mode.
+- Tests: `FooterSceneTest` checks that the scene colours reach 3:1 against the background in
+  both themes. 119 unit tests in total.
+
 ## 1.5.2
 
 - **The Add entry button stays above the navigation bar.** The Add screen did not apply the
