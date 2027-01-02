@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.4
+
+- **The Android build compiles again.** Room runtime, `room-ktx`, the Room compiler and
+  `room-testing` now all use 2.7.2 with androidx.sqlite 2.5.1. Before, a newer Room runtime
+  (2.7.0 or 2.8.5) sat next to the 2.6.1 compiler, and the generated database called
+  `mCallbacks` and `mDatabase`, which newer Room marks as removed. Kotlin stays on 2.0.21
+  and KSP on 2.0.21-1.0.28. Room 2.8.5 needs a newer Kotlin and KSP, so that bump is held.
+- No visible change. Tests: 119 unit tests and 25 device tests, unchanged.
+
 ## 1.5.3
 
 - **Home ends on a small scene.** The foot of Home now shows a quiet apothecary shelf: a

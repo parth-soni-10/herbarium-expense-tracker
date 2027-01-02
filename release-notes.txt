@@ -1,2 +1,2 @@
-Home now ends on a small apothecary shelf: a jar, a potted herb, a cup of tea and a paper lantern.
-The shelf is drawn in the app palette and reads in both light and dark mode.
+The database library is now on one version, Room 2.7.2, so the app builds again.
+No visible change; your entries and accounts stay as they are.
